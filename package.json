@@ -1,8 +1,11 @@
 {
   "name": "dsh-design-trim",
   "description": "页面内容精简自检技能（design-trim）作为内置技能提供，让 Agent 一键调用跨端页面设计精简清单。",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.1",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "index.js",
   "exports": {
@@ -14,6 +17,7 @@
   "files": [
     "index.js",
     "icon.svg",
+    "cordis.patch.yml",
     "locale/*.json",
     "docs",
     "assets"

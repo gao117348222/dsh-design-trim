@@ -1,0 +1,54 @@
+{
+  "name": "dsh-design-trim",
+  "description": "页面内容精简自检技能（design-trim）作为内置技能提供，让 Agent 一键调用跨端页面设计精简清单。",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "icon": "./icon.svg",
+  "files": [
+    "index.js",
+    "icon.svg",
+    "locale/*.json",
+    "docs",
+    "assets"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-skill": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-commands": "^0.3.0-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.1",
+    "@deepseek-ai/cordis": "~4.1.0"
+  },
+  "license": "MIT",
+  "author": "gao117348222",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gao117348222/dsh-design-trim.git"
+  },
+  "homepage": "https://github.com/gao117348222/dsh-design-trim#readme",
+  "bugs": {
+    "url": "https://github.com/gao117348222/dsh-design-trim/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "agent-skill",
+    "design-trim",
+    "ui-copy",
+    "prototype",
+    "content-design"
+  ]
+}

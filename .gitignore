@@ -16,3 +16,6 @@ yarn-error.log*
 
 # experiment artifacts (prototype comparison, not part of the plugin)
 experiment/
+
+# handover doc (contains secrets) - never commit
+HANDOVER.md

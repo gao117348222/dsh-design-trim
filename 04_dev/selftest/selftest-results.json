@@ -74,5 +74,12 @@
       "dividerRole": "separator",
       "dividerSingleViewCount": 0
     }
+  },
+  "v03": {
+    "sidebarRemoved": true,
+    "recordsFeatureRemoved": true,
+    "title": "删繁",
+    "backText": "返回",
+    "v02Retained": true
   }
 }

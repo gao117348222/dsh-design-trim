@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Trim the rest",
-    "description": "Remove page copy written only for reviewers and implementers, leaving what end users need. The design-trim skill loads automatically for page and prototype work, or run /design-trim. After a round, click 查看对比 at the end of the reply for the before/after comparison page, or reopen it from the sidebar under design-trim → 对比记录.",
+    "description": "Remove page copy written only for reviewers and implementers, leaving what end users need. The design-trim skill loads automatically for page and prototype work, or run /design-trim. After a round, click 查看对比 at the end of the reply for the before/after comparison page.",
     "detail": "docs/DETAIL.md"
   }
 }

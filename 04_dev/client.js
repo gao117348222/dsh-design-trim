@@ -2,8 +2,7 @@
  * design-trim 优化对比页 —— Web Client 半部。
  *
  * 在 Web 页面里注册：
- *  - main[key=design-trim]                → 对比记录（时间倒序）→ 优化对比页
- *  - sidebar.panellist[id=design-trim]    → 侧边栏入口「design-trim」
+ *  - main[key=design-trim]                → 优化对比页（由「查看对比」入口打开）
  *  - conversation.chat.turnTail           → 本轮回复末尾的「查看对比」入口
  *
  * 数据通过 /api/design-trim/* 的 exact fetch 路由从 Host 读取。
@@ -25,12 +24,10 @@ window.__ModuleLoader__.load({
     ]
 
     // ------------------------------------------------------------------ nav
-    // 轻量模块内导航：对比记录 <-> 优化对比页。
-    // 用户从「查看对比」/ 侧边栏 / 对比记录 列表进入时设置。
-    const NAV = { view: 'records', recordId: null }
+    // 轻量模块内导航：当前要看的优化记录 id（由「查看对比」入口设置）。
+    const NAV = { recordId: null }
     const NAV_SUBS = new Set()
     function setNav(patch) {
-      if (patch.view !== undefined) NAV.view = patch.view
       if (patch.recordId !== undefined) NAV.recordId = patch.recordId
       NAV_SUBS.forEach(function (fn) { try { fn() } catch (e) {} })
     }
@@ -130,7 +127,7 @@ window.__ModuleLoader__.load({
       for (let i = 0; i < 9; i++) rows.push(h('div', { key: i, className: 'dtp-skel-row' }))
       return h('div', { className: 'dtp-root', 'aria-busy': 'true' },
         h('div', { className: 'dtp-topbar' },
-          h('div', { className: 'dtp-topbar-left' }, h('h1', { className: 'dtp-title' }, '优化对比'), h('span', { className: 'dtp-skel-line is-time' })),
+          h('div', { className: 'dtp-topbar-left' }, h('h1', { className: 'dtp-title' }, '删繁'), h('span', { className: 'dtp-skel-line is-time' })),
           h('span', { className: 'dtp-skel-line is-summary' })),
         h('div', { className: 'dtp-layout' },
           h('aside', { className: 'dtp-pages' },
@@ -149,8 +146,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dtp-root' },
         h('div', { className: 'dtp-state', role: 'alert' },
           h('p', { className: 'dtp-state-title' }, '加载失败，请重试'),
-          h('button', { type: 'button', className: 'dtp-btn', onClick: props.onRetry }, '重试'),
-          props.onBack ? h('button', { type: 'button', className: 'dtp-btn', onClick: props.onBack }, '← 对比记录') : null))
+          h('button', { type: 'button', className: 'dtp-btn', onClick: props.onRetry }, '重试')))
     }
 
     // -------------------------------------------------------- records list
@@ -170,45 +166,6 @@ window.__ModuleLoader__.load({
         h('p', { className: 'dtp-state-title' }, '还没有优化记录'),
         h('button', { type: 'button', className: 'dtp-btn', onClick: onClick }, '用 /design-trim 优化一个页面'),
         msg ? h('p', { className: 'dtp-empty-note', role: 'status' }, msg) : null)
-    }
-
-    function RecordsSkeleton() {
-      return h('div', { className: 'dtp-root dtp-records-root' },
-        h('header', { className: 'dtp-records-head' }, h('h1', { className: 'dtp-title' }, '对比记录')),
-        h('div', { className: 'dtp-record-list' }, [0, 1, 2].map(function (i) {
-          return h('div', { key: i, className: 'dtp-skel-block is-record', 'aria-hidden': 'true' })
-        })))
-    }
-
-    function RecordsPage() {
-      const [state, setState] = useState({ status: 'loading', records: [] })
-      const load = useCallback(function () {
-        setState({ status: 'loading', records: [] })
-        api('list').then(function (d) {
-          setState({ status: 'ready', records: d.records || [] })
-        }).catch(function () { setState({ status: 'error', records: [] }) })
-      }, [])
-      useEffect(function () { load() }, [load])
-
-      if (state.status === 'loading') return h(RecordsSkeleton)
-      if (state.status === 'error') return h(ErrorView, { onRetry: load })
-      if (!state.records.length) {
-        return h('div', { className: 'dtp-root dtp-records-root' }, h(EmptyState))
-      }
-      const recs = state.records.slice().sort(function (a, b) { return (b.time || 0) - (a.time || 0) })
-      return h('div', { className: 'dtp-root dtp-records-root' },
-        h('header', { className: 'dtp-records-head' }, h('h1', { className: 'dtp-title' }, '对比记录')),
-        h('ul', { className: 'dtp-record-list' }, recs.map(function (r) {
-          return h('li', { key: r.id },
-            h('button', {
-              type: 'button',
-              className: 'dtp-record-item',
-              onClick: function () { setNav({ view: 'compare', recordId: r.id }) },
-            },
-              h('span', { className: 'dtp-record-time' }, fmtTime(r.time)),
-              h('span', { className: 'dtp-record-meta' }, r.pageCount + ' 个页面 · ' + r.markCount + ' 处标注'),
-              h('span', { className: 'dtp-record-arrow', 'aria-hidden': 'true' }, '→')))
-        })))
     }
 
     // ---------------------------------------------------------- detail card
@@ -326,15 +283,20 @@ window.__ModuleLoader__.load({
       }, [listCollapsed])
 
       if (status === 'loading') return h(SkeletonPage)
-      if (status === 'error') return h(ErrorView, { onRetry: load, onBack: function () { setNav({ view: 'records' }) } })
-      if (!record) return h(ErrorView, { onRetry: load, onBack: function () { setNav({ view: 'records' }) } })
+      if (status === 'error') return h(ErrorView, { onRetry: load })
+      if (!record) return h(ErrorView, { onRetry: load })
 
       if (!page) {
         return h('div', { className: 'dtp-root' },
           h('header', { className: 'dtp-topbar' },
             h('div', { className: 'dtp-topbar-left' },
-              h('button', { type: 'button', className: 'dtp-backbtn', onClick: function () { setNav({ view: 'records' }) } }, '← 对比记录'),
-              h('h1', { className: 'dtp-title' }, '优化对比')),
+              h('button', {
+                type: 'button', className: 'dtp-backbtn dtp-backchat', 'aria-label': '返回', title: '返回',
+                onClick: function () { try { if (clientCtx && clientCtx.layout) clientCtx.layout.selectPanel('conversation') } catch (e) {} },
+              },
+                h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9.5 3.5 5 8l4.5 4.5' })),
+                '返回'),
+              h('h1', { className: 'dtp-title' }, '删繁')),
             h('span', { className: 'dtp-summary' }, '本页没有改动')))
       }
 
@@ -374,13 +336,12 @@ window.__ModuleLoader__.load({
         h('header', { className: 'dtp-topbar' },
           h('div', { className: 'dtp-topbar-left' },
             h('button', {
-              type: 'button', className: 'dtp-backbtn dtp-backchat', 'aria-label': '返回对话', title: '返回对话',
+              type: 'button', className: 'dtp-backbtn dtp-backchat', 'aria-label': '返回', title: '返回',
               onClick: function () { try { if (clientCtx && clientCtx.layout) clientCtx.layout.selectPanel('conversation') } catch (e) {} },
             },
               h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9.5 3.5 5 8l4.5 4.5' })),
-              '返回对话'),
-            h('button', { type: 'button', className: 'dtp-backbtn', onClick: function () { setNav({ view: 'records' }) } }, '← 对比记录'),
-            h('h1', { className: 'dtp-title' }, '优化对比'),
+              '返回'),
+            h('h1', { className: 'dtp-title' }, '删繁'),
             h('span', { className: 'dtp-time' }, fmtTime(record.time))),
           h('div', { className: 'dtp-summary' },
             h('b', null, String(totalPages)), ' 个页面 · 共 ', h('b', null, String(totalMarks)), ' 处标注')),
@@ -494,7 +455,7 @@ window.__ModuleLoader__.load({
         return h('button', {
           key: r.id, type: 'button', className: 'dtp-view-compare',
           onClick: function () {
-            setNav({ view: 'compare', recordId: r.id })
+            setNav({ recordId: r.id })
             try { if (clientCtx && clientCtx.layout) clientCtx.layout.selectPanel('design-trim') } catch (e) {}
           },
         }, '查看对比')
@@ -502,20 +463,23 @@ window.__ModuleLoader__.load({
     }
 
     // -------------------------------------------------------------- entries
+    // 没有侧边栏入口；对比页由「查看对比」入口打开（setNav recordId）。
+    // 直接打开/刷新后无 recordId 时，取最近一条记录（无记录 → 空态）。
     function DesignTrimPage() {
       const nav = useNav()
-      // 从别的面板再点侧边栏 design-trim 时，总是落「对比记录」列表，而不是上次看的对比页
-      useEffect(function () { return function () { setNav({ view: 'records' }) } }, [])
-      if (nav.view === 'compare' && nav.recordId) return h(ComparePage, { recordId: nav.recordId })
-      return h(RecordsPage)
-    }
-
-    function SidebarIcon(props) {
-      const s = props && props.size ? props.size : 20
-      return h('svg', { viewBox: '0 0 24 24', width: s, height: s, fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-        h('path', { d: 'M5 4h6v16H5z' }),
-        h('path', { d: 'M13 4h6v16h-6z' }),
-        h('path', { d: 'M5 9h6M13 9h6M5 15h6M13 15h6' }))
+      const [fallbackId, setFallbackId] = useState(null)
+      useEffect(function () {
+        if (nav.recordId) return
+        let alive = true
+        api('list').then(function (d) {
+          const first = (d.records || [])[0]
+          if (alive && first) setFallbackId(first.id)
+        }).catch(function () {})
+        return function () { alive = false }
+      }, [nav.recordId])
+      const rid = nav.recordId || fallbackId
+      if (!rid) return h(EmptyState)
+      return h(ComparePage, { recordId: rid })
     }
 
     // ------------------------------------------------------------------ CSS
@@ -649,20 +613,10 @@ window.__ModuleLoader__.load({
 .dtp-skel-line,.dtp-skel-row,.dtp-skel-block,.dtp-skel-pane{background:var(--dsw-alias-bg-layer-2,#eef2f7);border-radius:6px;animation:dtp-pulse 1.4s ease-in-out infinite}
 .dtp-skel-line{display:inline-block;height:12px;width:120px}.dtp-skel-line.is-time{width:110px}.dtp-skel-line.is-summary{width:160px}
 .dtp-skel-row{height:28px;margin:4px 8px}
-.dtp-skel-block{height:28px;margin-bottom:12px}.dtp-skel-block.is-record{height:44px;border-radius:10px;margin:8px 26px}.dtp-skel-block.is-title{width:200px;height:22px}.dtp-skel-block.is-toolbar{width:320px}.dtp-skel-block.is-list{height:140px;margin-top:16px}
+.dtp-skel-block{height:28px;margin-bottom:12px}.dtp-skel-block.is-title{width:200px;height:22px}.dtp-skel-block.is-toolbar{width:320px}.dtp-skel-block.is-list{height:140px;margin-top:16px}
 .dtp-skel-pane{height:320px;border-radius:10px}
 .dtp-compare.is-split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @keyframes dtp-pulse{0%,100%{opacity:.55}50%{opacity:1}}
-
-/* ---- 对比记录列表 ---- */
-.dtp-records-root{overflow-y:auto}
-.dtp-records-head{padding:22px 26px 0}
-.dtp-record-list{list-style:none;margin:14px 26px;padding:0;display:flex;flex-direction:column;gap:8px}
-.dtp-record-item{display:flex;align-items:center;gap:14px;width:100%;border:1px solid var(--dsw-alias-border-l1,#d9e1ec);background:var(--dsw-alias-bg-layer-1,#fff);border-radius:10px;padding:12px 14px;cursor:pointer;text-align:left;font-size:13px}
-.dtp-record-item:hover{background:var(--dsw-alias-bg-layer-2,#f4f8ff)}
-.dtp-record-time{font-variant-numeric:tabular-nums;font-weight:600}
-.dtp-record-meta{color:var(--dsw-alias-label-secondary,#5b6b82);font-size:12px}
-.dtp-record-arrow{margin-left:auto;color:var(--dsw-alias-label-secondary,#5b6b82)}
 
 /* ---- 本轮回复末尾 / 查看对比 ---- */
 .dtp-turn-tail{display:flex;gap:8px;margin-top:8px}
@@ -688,9 +642,6 @@ window.__ModuleLoader__.load({
 
         ctx.slots.inject('main', function () {
           return ctx.slots.register({ name: 'main', key: 'design-trim' }, DesignTrimPage)
-        })
-        ctx.slots.inject('sidebar.panellist', function () {
-          return ctx.slots.register({ name: 'sidebar.panellist', id: 'design-trim', order: 20, label: 'design-trim' }, SidebarIcon)
         })
         ctx.slots.inject('conversation.chat.turnTail', function () {
           return ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'design-trim-compare', order: 30 }, TurnTail)

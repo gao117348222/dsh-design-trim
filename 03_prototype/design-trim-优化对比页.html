@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>优化对比</title>
+<style>
+  :root{
+    --bg:#eef2f7; --panel:#ffffff; --line:#d9e1ec; --line-soft:#e8edf5;
+    --ink:#172033; --muted:#5b6b82; --brand:#2f6fed;
+    --red:#dc2626; --amber:#c26a08; --blue:#2563eb; --purple:#7c3aed;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei","PingFang SC",Arial,sans-serif;font-size:14px}
+  button{font:inherit;color:inherit}
+  .app{height:100vh;display:flex;flex-direction:column;min-width:960px}
+
+  /* ---- top bar ---- */
+  .topbar{flex:0 0 auto;height:56px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 20px}
+  .topbar-left{display:flex;align-items:baseline;gap:14px}
+  .topbar h1{margin:0;font-size:19px;letter-spacing:.2px}
+  .topbar-time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+  .topbar-summary{color:var(--muted);font-size:12.5px}
+  .topbar-summary b{color:var(--ink);font-size:13px;font-weight:600}
+
+  .layout{flex:1;min-height:0;display:flex}
+
+  /* ---- left page list ---- */
+  .pages{flex:0 0 244px;width:244px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .pages-head{flex:0 0 auto;padding:14px 16px 8px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;letter-spacing:.3px}
+  .pages-scroll{flex:1;min-height:0;overflow-y:auto;padding:0 8px 14px}
+  .page-item{display:flex;align-items:center;justify-content:space-between;width:100%;padding:9px 10px 9px 12px;border:0;border-radius:8px;background:transparent;cursor:pointer;text-align:left;color:var(--ink);font-size:13.5px}
+  .page-item:hover{background:#f1f5f9}
+  .page-item.is-active{background:#e8f0ff;box-shadow:inset 3px 0 0 var(--brand);font-weight:600}
+  .page-item .pi-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .page-item .pi-num{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;flex:0 0 auto;margin-left:8px}
+  .page-item.is-active .pi-num{color:var(--brand)}
+
+  /* ---- main ---- */
+  .main{flex:1;min-width:0;overflow-y:auto;padding:16px 22px 90px}
+  .page-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+  .page-head h2{margin:0;font-size:18px}
+  .page-pos{color:var(--muted);font-size:12px}
+
+  .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+  .segmented{display:inline-flex;background:#dde5ef;border-radius:8px;padding:2px}
+  .seg-btn{border:0;background:transparent;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12.5px;color:var(--muted)}
+  .seg-btn.is-active{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(16,24,40,.12)}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  .lg-del i{background:var(--red)} .lg-short i{background:var(--amber)} .lg-move i{background:var(--blue)} .lg-fix i{background:var(--purple)}
+
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .compare[data-mode="before"],.compare[data-mode="after"]{grid-template-columns:1fr}
+  .compare[data-mode="before"] .pane-after{display:none}
+  .compare[data-mode="after"] .pane-before{display:none}
+  .pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
+  .pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.2px}
+  .pane-before .pane-head{color:var(--red)}
+  .pane-after .pane-head{color:#23633a}
+  .pane-scroll{padding:12px 12px 16px;max-height:620px;overflow:auto}
+
+  /* ---- mock screens ---- */
+  .mock{font-size:12px;line-height:1.6}
+  .mock-top{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #edf1f7;padding-bottom:6px;margin-bottom:8px}
+  .mock-logo{font-weight:700;font-size:12.5px;color:#1e3a5f}
+  .mock-user{color:#51617a;font-size:11.5px;margin-left:8px}
+  .mock-titlebar{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px}
+  .mock-title{font-size:18px;font-weight:700;line-height:1.3}
+  .mock-meta{font-size:10.5px;color:#8a97aa}
+  .mock-btn{border:1px solid #c9d6e8;background:#f7faff;border-radius:5px;padding:2px 8px;font-size:11px;color:#2a4a72}
+  .mock-tabs{display:flex;align-items:center;gap:10px;padding:4px 0 6px;border-bottom:1px solid #edf1f7;margin-bottom:6px;color:#51617a}
+  .mock-tab.on{font-weight:700;color:#1f4e8c;border-bottom:2px solid #2f6fed;padding-bottom:1px}
+  .mock-banner{background:#fff7e6;border:1px solid #f2d8a0;border-radius:5px;padding:4px 8px;color:#7a5a14;font-size:11px;margin-bottom:8px}
+  .mock-block{margin:0 0 12px}
+  .mock-blockhead{display:flex;align-items:baseline;gap:8px;justify-content:space-between;margin-bottom:4px}
+  .mock-htitle{font-weight:700;font-size:13px}
+  .mock-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5px}
+  .mock-table th{background:#f4f7fb;color:#5d6c82;font-weight:600;text-align:left;padding:4px 5px;border-bottom:1px solid #dce4ef;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mock-table td{padding:4px 5px;border-bottom:1px solid #edf1f7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mock-sub2{font-size:10.5px;color:#7a879a;margin-top:2px}
+  .mock-pill{display:inline-block;border:1px solid #b9cbe8;background:#eef5ff;color:#1d4d8e;border-radius:999px;padding:0 6px;font-size:10px}
+  .mock-extra{font-size:10.5px;color:#8a97aa;margin:3px 0 5px}
+  .mock-alert{color:#b42318;background:#fef3f2;border:1px solid #fecdca;border-radius:5px;padding:4px 8px;font-size:11px;margin:5px 0}
+  .mock-danger{color:#b42318;font-size:10.5px;margin-top:3px}
+  .mock-tail{color:#8a97aa;font-size:11px;text-align:center;padding:4px 0}
+  .mock-foot{color:#9aa7b8;font-size:10px;border-top:1px solid #edf1f7;margin-top:6px;padding-top:4px}
+  .mock-formrow{display:flex;gap:8px;align-items:center;margin:3px 0;font-size:11px}
+  .mock-input{border:1px solid #d6deea;border-radius:4px;height:20px;flex:1;background:#fff}
+
+  /* ---- annotation ---- */
+  .mk{position:relative;display:inline;border:1.5px dashed var(--mk-color,#dc2626);background:color-mix(in srgb,var(--mk-color,#dc2626) 10%,transparent);border-radius:3px;padding:0 2px;cursor:pointer;color:inherit;outline-offset:2px}
+  .mk:hover{background:color-mix(in srgb,var(--mk-color,#dc2626) 18%,transparent)}
+  .mk.is-active{background:color-mix(in srgb,var(--mk-color,#dc2626) 24%,transparent);box-shadow:0 0 0 2px var(--mk-color,#dc2626)}
+  .mk:focus-visible{outline:2px solid var(--mk-color,#dc2626)}
+  .mk-del{--mk-color:var(--red)} .mk-short{--mk-color:var(--amber)} .mk-move{--mk-color:var(--blue)} .mk-fix{--mk-color:var(--purple)}
+  .mk-no{display:inline-block;min-width:13px;text-align:center;border-radius:8px;background:var(--mk-color,#dc2626);color:#fff;font-size:9px;font-weight:700;line-height:13px;padding:0 3px;margin-left:2px;vertical-align:1px}
+
+  /* ---- changes list ---- */
+  .changes{margin-top:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .changes-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+  .changes-head h2{margin:0;font-size:14px}
+  .chips{display:flex;gap:4px;flex-wrap:wrap}
+  .chip{border:1px solid transparent;background:transparent;border-radius:999px;font-size:11.5px;color:var(--muted);padding:3px 9px;cursor:pointer}
+  .chip:hover{background:#f1f5f9}
+  .chip.is-active{background:#e8f0ff;border-color:#b7ccfa;color:#1d4d8e;font-weight:600}
+  .change-list{list-style:none;margin:0;padding:4px 8px 6px}
+  .change-row{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;text-align:left;padding:6px 6px;border-radius:6px;cursor:pointer;font-size:12.5px}
+  .change-row:hover{background:#f4f8ff}
+  .change-row.is-active{background:#e8f0ff}
+  .change-no{flex:0 0 auto;display:inline-block;min-width:17px;height:17px;border-radius:9px;background:#e2e8f0;color:#334155;font-size:10px;font-weight:700;text-align:center;line-height:17px}
+  .change-type{flex:0 0 auto;border-radius:3px;padding:0 4px;font-size:10.5px;line-height:17px}
+  .ct-delete{background:#fee2e2;color:#991b1b} .ct-shorten{background:#fef3c7;color:#92400e} .ct-move{background:#dbeafe;color:#1e40af} .ct-fix{background:#ede9fe;color:#5b21b6}
+  .change-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#334155}
+
+  /* ---- detail popover ---- */
+  .detail-pop{position:fixed;right:24px;bottom:24px;width:360px;max-width:calc(100vw - 48px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(16,24,40,.22);padding:14px 16px 16px;z-index:50}
+  .detail-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .detail-top strong{font-size:13px}
+  .detail-close{border:0;background:transparent;font-size:18px;line-height:1;color:var(--muted);cursor:pointer;padding:0 4px}
+  .detail-tagrow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .detail-no{display:inline-flex;min-width:20px;height:20px;border-radius:10px;align-items:center;justify-content:center;background:var(--dk,#dc2626);color:#fff;font-size:11px;font-weight:700}
+  .detail-type{font-size:12px;font-weight:700}
+  .detail-label{font-size:11px;color:var(--muted);margin:8px 0 2px}
+  .detail-text{margin:0;font-size:12.5px;line-height:1.6;white-space:pre-wrap}
+  .detail-reason{margin:0;font-size:12.5px;line-height:1.6}
+
+  .empty-note{padding:60px 20px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1>优化对比</h1>
+      <span class="topbar-time">2026-12-19 14:32</span>
+    </div>
+    <div class="topbar-summary"><b id="summaryPages">15</b> 个页面 · 共 <b id="summaryMarks">0</b> 处标注</div>
+  </header>
+
+  <div class="layout">
+    <aside class="pages" aria-label="页面列表">
+      <div class="pages-head"><span>页面</span><span id="pagesCount">15</span></div>
+      <div class="pages-scroll" id="pageList" role="listbox" aria-label="页面列表"></div>
+    </aside>
+
+    <main class="main">
+      <div class="page-head">
+        <h2 id="pageTitle">课程管理</h2>
+        <span class="page-pos" id="pagePos">第 1 / 15 页</span>
+      </div>
+
+      <div class="toolbar">
+        <div class="segmented" role="group" aria-label="视图">
+          <button class="seg-btn is-active" data-mode="split" aria-pressed="true">并排对比</button>
+          <button class="seg-btn" data-mode="before" aria-pressed="false">仅看优化前</button>
+          <button class="seg-btn" data-mode="after" aria-pressed="false">仅看优化后</button>
+        </div>
+        <div class="legend" aria-label="标注图例">
+          <span class="lg-del"><i></i>删除</span>
+          <span class="lg-short"><i></i>缩短</span>
+          <span class="lg-move"><i></i>挪动</span>
+          <span class="lg-fix"><i></i>修根因</span>
+        </div>
+      </div>
+
+      <div class="compare" id="compare" data-mode="split">
+        <section class="pane pane-before" aria-label="优化前">
+          <div class="pane-head"><span>优化前</span><span id="beforeCount"></span></div>
+          <div class="pane-scroll" id="beforeScroll"><div id="beforeScreen"></div></div>
+        </section>
+        <section class="pane pane-after" aria-label="优化后">
+          <div class="pane-head"><span>优化后</span></div>
+          <div class="pane-scroll"><div id="afterScreen"></div></div>
+        </section>
+      </div>
+
+      <section class="changes" aria-label="改动清单">
+        <div class="changes-head">
+          <h2>改动 <span id="changeCount">0</span> 处</h2>
+          <div class="chips" id="filters"></div>
+        </div>
+        <ol class="change-list" id="changeList"></ol>
+      </section>
+    </main>
+  </div>
+</div>
+
+<aside class="detail-pop" id="detail" hidden aria-label="改动详情">
+  <div class="detail-top"><strong>改动详情</strong><button class="detail-close" id="detailClose" aria-label="关闭">×</button></div>
+  <div class="detail-tagrow"><span class="detail-no" id="detailNo">1</span><span class="detail-type" id="detailType">删除</span></div>
+  <div class="detail-label">原文</div>
+  <p class="detail-text" id="detailText"></p>
+  <div class="detail-label">原因</div>
+  <p class="detail-reason" id="detailReason"></p>
+  <div id="detailAfterWrap" hidden><div class="detail-label">改后</div><p class="detail-text" id="detailAfter"></p></div>
+</aside>
+
+<script>
+(function () {
+  var PAGE_NAMES = ['课程管理','学员管理','试题库','培训计划','讲师管理','班级管理','考试安排','成绩管理','证书管理','学习记录','资源中心','公告通知','数据看板','系统设置','操作日志','用户管理','权限管理','部门管理','岗位管理','课程分类','题库分类','学习任务','作业管理','考试记录','问卷管理','消息模板','素材库','回收站'];
+  var TYPE_LABEL = {delete:'删除', shorten:'缩短', move:'挪动', fix:'修根因'};
+  var TYPE_CLASS = {delete:'ct-delete', shorten:'ct-shorten', move:'ct-move', fix:'ct-fix'};
+  var TYPE_MK = {delete:'mk-del', shorten:'mk-short', move:'mk-move', fix:'mk-fix'};
+
+  var BEFORE_HTML = `
+  <div class="mock">
+    <div class="mock-top">
+      <span class="mock-logo">培训资源管理</span>
+      <span class="mock-user"><span class="mk mk-del" role="button" tabindex="0" data-no="2" data-type="delete" data-original="教师端 · 教学管理后台" data-reason="角色身份描述 · C7">教师端 · 教学管理后台<span class="mk-no">2</span></span>　王老师</span>
+    </div>
+
+    <div class="mock-titlebar">
+      <div>
+        <div class="mock-title">课程管理</div>
+        <div class="mock-meta"><span class="mk mk-del" role="button" tabindex="0" data-no="1" data-type="delete" data-original="v1.2.3 · 2026-12-14 更新 · 示例数据，仅用于演示" data-reason="原型元信息 · C1">v1.2.3 · 2026-12-14 更新 · 示例数据，仅用于演示<span class="mk-no">1</span></span></div>
+      </div>
+      <span class="mock-btn">新建课程</span>
+    </div>
+
+    <div class="mock-tabs"><span class="mock-tab on">课程</span><span class="mk mk-del" role="button" tabindex="0" data-no="3" data-type="delete" data-original="医务工作者　患者　随访健康管理者" data-reason="无业务分支的角色页签 · C10">医务工作者　患者　随访健康管理者<span class="mk-no">3</span></span></div>
+
+    <div class="mock-banner"><span class="mk mk-del" role="button" tabindex="0" data-no="4" data-type="delete" data-original="本页面用于演示教学管理后台的课程与资源管理能力，所列数据均为示例。" data-reason="页面级说明横幅 · C3">本页面用于演示教学管理后台的课程与资源管理能力，所列数据均为示例。<span class="mk-no">4</span></span></div>
+
+    <div class="mock-block">
+      <div class="mock-blockhead">
+        <span class="mock-htitle">课程列表</span>
+        <span class="mk mk-short" role="button" tabindex="0" data-no="5" data-type="shorten" data-original="按培训方向与证书状态管理在册人员" data-reason="二级说明小字 → 只留筛选条件 · C2" data-after="按培训方向 / 证书状态筛选">按培训方向与证书状态管理在册人员<span class="mk-no">5</span></span>
+      </div>
+      <table class="mock-table">
+        <thead>
+          <tr><th>课程</th><th>分类</th><th>学员数</th>
+            <th><span class="mk mk-del" role="button" tabindex="0" data-no="6" data-type="delete" data-original="阅读时长" data-reason="默认不放字段 · F2">阅读时长<span class="mk-no">6</span></span></th>
+            <th><span class="mk mk-del" role="button" tabindex="0" data-no="7" data-type="delete" data-original="审核人" data-reason="默认不放字段 · F1">审核人<span class="mk-no">7</span></span></th>
+            <th><span class="mk mk-del" role="button" tabindex="0" data-no="8" data-type="delete" data-original="更新时间" data-reason="默认不放字段 · F6">更新时间<span class="mk-no">8</span></span></th>
+            <th><span class="mk mk-del" role="button" tabindex="0" data-no="9" data-type="delete" data-original="内部ID" data-reason="默认不放字段 · F7">内部ID<span class="mk-no">9</span></span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>康复评定基础</td><td>指南</td><td>128</td><td>12 分钟</td><td>李主任</td><td>2026-12-10</td><td>CRS-0001</td></tr>
+          <tr><td>运动处方实操 <span class="mk mk-del" role="button" tabindex="0" data-no="10" data-type="delete" data-original="草稿" data-reason="草稿状态展示 · C5">草稿<span class="mk-no">10</span></span></td><td>共识</td><td>64</td><td>8 分钟</td><td>—</td><td>2026-12-12</td><td>CRS-0002</td></tr>
+          <tr><td>吞咽障碍筛查</td><td>指南</td><td>97</td><td>15 分钟</td><td>赵医生</td><td>2026-12-08</td><td>CRS-0003</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="mock-block">
+      <div class="mock-blockhead"><span class="mock-htitle">近期学习记录</span>
+        <span class="mk mk-fix" role="button" tabindex="0" data-no="11" data-type="fix" data-original="本表数据来自教务系统，每晚 02:00 自动同步" data-reason="数据来源说明反复出现 → 收成一处更新时间 · 修根因" data-after="数据更新：每日 02:00">本表数据来自教务系统，每晚 02:00 自动同步<span class="mk-no">11</span></span>
+      </div>
+      <table class="mock-table">
+        <thead><tr><th>学员</th><th>已完成课程</th><th>最近学习</th></tr></thead>
+        <tbody><tr><td>张敏</td><td>3 / 5</td><td>今天 09:12</td></tr><tr><td>刘洋</td><td>5 / 5</td><td>昨天 20:40</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="mock-block">
+      <div class="mock-blockhead"><span class="mock-htitle">推荐资源</span></div>
+      <div>
+        <div><strong>康复评定基础</strong> <span class="mk mk-move" role="button" tabindex="0" data-no="12" data-type="move" data-original="分类：指南 / 共识 · 支持标签检索与附件归档 · 来源：康复中心" data-reason="真信息「分类」埋进说明句 → 提炼为 pill · C9 · Move" data-after="指南">分类：指南 / 共识 · 支持标签检索与附件归档 · 来源：康复中心<span class="mk-no">12</span></span></div>
+        <div><strong>运动处方实操</strong> <span class="mk mk-del" role="button" tabindex="0" data-no="13" data-type="delete" data-original="支持按条件筛选与批量导出" data-reason="功能特性说明 · C9">支持按条件筛选与批量导出<span class="mk-no">13</span></span></div>
+        <div><strong>吞咽障碍筛查</strong> <span class="mk mk-move" role="button" tabindex="0" data-no="14" data-type="move" data-original="分类：指南 · 来源：教学资料库" data-reason="真信息「分类」埋进说明句 → 提炼为 pill · C9 · Move" data-after="指南">分类：指南 · 来源：教学资料库<span class="mk-no">14</span></span></div>
+      </div>
+    </div>
+
+    <div class="mock-block">
+      <div class="mock-htitle" style="margin-bottom:4px">新建课程</div>
+      <div class="mock-formrow"><span>课程编号</span><span class="mock-input"></span></div>
+      <div class="mock-formrow"><span>科普分类</span><span class="mock-input"></span></div>
+      <div class="mock-extra"><span class="mk mk-del" role="button" tabindex="0" data-no="15" data-type="delete" data-original="科普内容在『科普内容』菜单下独立维护，此处仅做关联。" data-reason="表单系统设计说明 · C8">科普内容在『科普内容』菜单下独立维护，此处仅做关联。<span class="mk-no">15</span></span></div>
+      <div class="mock-formrow"><span>备注（选填）</span><span class="mock-input"></span></div>
+      <div class="mock-alert">保存失败：网络异常，请稍后重试。</div>
+      <div class="mock-formrow"><span class="mock-btn">保存</span><span class="mock-btn">删除课程</span></div>
+      <div class="mock-danger">删除后不可恢复，请谨慎操作。</div>
+    </div>
+
+    <div class="mock-tail"><span class="mk mk-del" role="button" tabindex="0" data-no="16" data-type="delete" data-original="还没有更多课程，点击右上角「新建课程」开始。" data-reason="页尾填充文案 · §6">还没有更多课程，点击右上角「新建课程」开始。<span class="mk-no">16</span></span></div>
+    <div class="mock-foot"><span class="mk mk-del" role="button" tabindex="0" data-no="17" data-type="delete" data-original="运动处方实训中心 · 教师端 · © 2026 v1.2.3" data-reason="页脚署名 · C7">运动处方实训中心 · 教师端 · © 2026 v1.2.3<span class="mk-no">17</span></span></div>
+  </div>`;
+
+  var AFTER_HTML = `
+  <div class="mock">
+    <div class="mock-top"><span class="mock-logo">培训资源管理</span><span class="mock-user">王老师</span></div>
+    <div class="mock-titlebar"><div><div class="mock-title">课程管理</div></div><span class="mock-btn">新建课程</span></div>
+    <div class="mock-block">
+      <div class="mock-blockhead"><span class="mock-htitle">课程列表</span><span style="font-size:10.5px;color:#51617a">按培训方向 / 证书状态筛选</span><span style="font-size:10.5px;color:#51617a">数据更新：每日 02:00</span></div>
+      <table class="mock-table">
+        <thead><tr><th>课程</th><th>分类</th><th>学员数</th></tr></thead>
+        <tbody>
+          <tr><td>康复评定基础</td><td><span class="mock-pill">指南</span></td><td>128</td></tr>
+          <tr><td>运动处方实操</td><td><span class="mock-pill">共识</span></td><td>64</td></tr>
+          <tr><td>吞咽障碍筛查</td><td><span class="mock-pill">指南</span></td><td>97</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="mock-block">
+      <div class="mock-blockhead"><span class="mock-htitle">近期学习记录</span></div>
+      <table class="mock-table"><thead><tr><th>学员</th><th>已完成课程</th><th>最近学习</th></tr></thead><tbody><tr><td>张敏</td><td>3 / 5</td><td>今天 09:12</td></tr><tr><td>刘洋</td><td>5 / 5</td><td>昨天 20:40</td></tr></tbody></table>
+    </div>
+    <div class="mock-block">
+      <div class="mock-blockhead"><span class="mock-htitle">推荐资源</span></div>
+      <div><strong>康复评定基础</strong> <span class="mock-pill">指南</span></div>
+      <div><strong>运动处方实操</strong></div>
+      <div><strong>吞咽障碍筛查</strong> <span class="mock-pill">指南</span></div>
+    </div>
+    <div class="mock-block">
+      <div class="mock-htitle" style="margin-bottom:4px">新建课程</div>
+      <div class="mock-formrow"><span>课程编号</span><span class="mock-input"></span></div>
+      <div class="mock-formrow"><span>科普分类</span><span class="mock-input"></span></div>
+      <div class="mock-formrow"><span>备注（选填）</span><span class="mock-input"></span></div>
+      <div class="mock-alert">保存失败：网络异常，请稍后重试。</div>
+      <div class="mock-formrow"><span class="mock-btn">保存</span><span class="mock-btn">删除课程</span></div>
+      <div class="mock-danger">删除后不可恢复，请谨慎操作。</div>
+    </div>
+  </div>`;
+
+  var pages = PAGE_NAMES.map(function (n) { return { name: n }; });
+  var state = { index: 0, filter: 'all', activeNo: null };
+
+  var pageList = document.getElementById('pageList');
+  var beforeScreen = document.getElementById('beforeScreen');
+  var afterScreen = document.getElementById('afterScreen');
+  var compare = document.getElementById('compare');
+  var changeList = document.getElementById('changeList');
+  var filters = document.getElementById('filters');
+  var detail = document.getElementById('detail');
+  var detailClose = document.getElementById('detailClose');
+
+  // page list
+  pageList.innerHTML = pages.map(function (p, i) {
+    return '<button class="page-item" role="option" data-i="' + i + '" aria-selected="false"><span class="pi-name">' + p.name + '</span><span class="pi-num">17</span></button>';
+  }).join('');
+  pageList.addEventListener('click', function (e) {
+    var b = e.target.closest('.page-item');
+    if (b) selectPage(Number(b.getAttribute('data-i')));
+  });
+  pageList.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { var b = e.target.closest('.page-item'); if (b) { e.preventDefault(); selectPage(Number(b.getAttribute('data-i'))); } }
+  });
+
+  function selectPage(i) {
+    state.index = i;
+    state.activeNo = null;
+    var btns = pageList.querySelectorAll('.page-item');
+    for (var j = 0; j < btns.length; j++) { btns[j].classList.toggle('is-active', j === i); btns[j].setAttribute('aria-selected', j === i ? 'true' : 'false'); }
+    document.getElementById('pageTitle').textContent = pages[i].name;
+    document.getElementById('pagePos').textContent = '第 ' + (i + 1) + ' / ' + pages.length + ' 页';
+    var name = pages[i].name;
+    beforeScreen.innerHTML = BEFORE_HTML.replace(/课程管理/g, name);
+    afterScreen.innerHTML = AFTER_HTML.replace(/课程管理/g, name);
+    bindMarks();
+    buildFilters();
+    renderChangeList();
+    setDetail(null);
+    document.getElementById('beforeScroll').scrollTop = 0;
+  }
+
+  function marks() { return Array.prototype.slice.call(beforeScreen.querySelectorAll('.mk')); }
+  function getMark(no) { return beforeScreen.querySelector('.mk[data-no="' + no + '"]'); }
+
+  function bindMarks() {
+    marks().forEach(function (m) {
+      m.addEventListener('click', function () { selectMark(m.getAttribute('data-no'), true); });
+      m.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectMark(m.getAttribute('data-no'), true); } });
+      m.addEventListener('mouseenter', function () { showTip(m); });
+      m.addEventListener('mouseleave', hideTip);
+    });
+  }
+
+  var tip = null;
+  function showTip(m) {
+    var t = m.getAttribute('data-type');
+    var orig = m.getAttribute('data-original') || '';
+    tip = document.createElement('div');
+    tip.className = 'mk-tip';
+    tip.textContent = m.getAttribute('data-no') + ' · ' + TYPE_LABEL[t] + ' · ' + orig.length + ' 字';
+    tip.style.cssText = 'position:fixed;z-index:99;background:#111827;color:#fff;font-size:11px;padding:3px 7px;border-radius:4px;pointer-events:none;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+    document.body.appendChild(tip);
+    var r = m.getBoundingClientRect();
+    tip.style.left = Math.max(4, Math.min(window.innerWidth - 200, r.left)) + 'px';
+    tip.style.top = Math.max(4, r.top - 26) + 'px';
+  }
+  function hideTip() { if (tip) { tip.remove(); tip = null; } }
+
+  function selectMark(no, open) {
+    state.activeNo = String(no);
+    marks().forEach(function (m) { m.classList.toggle('is-active', m.getAttribute('data-no') === String(no)); });
+    var rows = changeList.querySelectorAll('.change-row');
+    for (var i = 0; i < rows.length; i++) rows[i].classList.toggle('is-active', rows[i].getAttribute('data-no') === String(no));
+    var m = getMark(no);
+    if (m && open) { try { m.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
+    if (open) setDetail(m);
+  }
+
+  function setDetail(m) {
+    if (!m) { detail.hidden = true; return; }
+    var t = m.getAttribute('data-type');
+    detail.hidden = false;
+    document.getElementById('detailNo').textContent = m.getAttribute('data-no');
+    document.getElementById('detailType').textContent = TYPE_LABEL[t];
+    document.getElementById('detailText').textContent = m.getAttribute('data-original') || '';
+    document.getElementById('detailReason').textContent = m.getAttribute('data-reason') || '';
+    var aw = document.getElementById('detailAfterWrap');
+    var av = m.getAttribute('data-after');
+    if (av) { aw.hidden = false; document.getElementById('detailAfter').textContent = av; } else { aw.hidden = true; }
+    var color = {delete: '#dc2626', shorten: '#c26a08', move: '#2563eb', fix: '#7c3aed'}[t];
+    document.getElementById('detailNo').style.background = color;
+  }
+  detailClose.addEventListener('click', function () { setDetail(null); });
+
+  function buildFilters() {
+    var all = marks();
+    var counts = {all: all.length, delete:0, shorten:0, move:0, fix:0};
+    all.forEach(function (m) { counts[m.getAttribute('data-type')]++; });
+    var order = ['all','delete','shorten','move','fix'];
+    var labels = {all:'全部', delete:'删除', shorten:'缩短', move:'挪动', fix:'修根因'};
+    filters.innerHTML = order.filter(function (k) { return counts[k] > 0; }).map(function (k) {
+      return '<button class="chip' + (state.filter === k ? ' is-active' : '') + '" data-filter="' + k + '">' + labels[k] + ' ' + counts[k] + '</button>';
+    }).join('');
+    filters.querySelectorAll('.chip').forEach(function (c) {
+      c.addEventListener('click', function () { state.filter = c.getAttribute('data-filter'); buildFilters(); renderChangeList(); });
+    });
+    document.getElementById('changeCount').textContent = all.length;
+    document.getElementById('beforeCount').textContent = all.length + ' 处';
+    document.getElementById('summaryMarks').textContent = all.length * pages.length;
+    document.getElementById('summaryPages').textContent = pages.length;
+    document.getElementById('pagesCount').textContent = pages.length;
+  }
+
+  function renderChangeList() {
+    var all = marks();
+    changeList.innerHTML = all.filter(function (m) { return state.filter === 'all' || m.getAttribute('data-type') === state.filter; }).map(function (m) {
+      var t = m.getAttribute('data-type');
+      return '<li><button class="change-row' + (state.activeNo === m.getAttribute('data-no') ? ' is-active' : '') + '" data-no="' + m.getAttribute('data-no') + '">' +
+        '<span class="change-no">' + m.getAttribute('data-no') + '</span>' +
+        '<span class="change-type ' + TYPE_CLASS[t] + '">' + TYPE_LABEL[t] + '</span>' +
+        '<span class="change-text">' + (m.getAttribute('data-original') || '') + '</span></button></li>';
+    }).join('');
+    changeList.querySelectorAll('.change-row').forEach(function (r) {
+      r.addEventListener('click', function () { selectMark(r.getAttribute('data-no'), true); });
+    });
+  }
+
+  document.querySelectorAll('.seg-btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      compare.setAttribute('data-mode', b.getAttribute('data-mode'));
+      document.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('is-active', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    });
+  });
+
+  selectPage(0);
+  selectMark('1', false);
+  setDetail(null);
+})();
+</script>
+</body>
+</html>

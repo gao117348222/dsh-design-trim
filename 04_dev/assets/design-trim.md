@@ -126,3 +126,16 @@ rg -n "panel__sub|[_-]sub\b|class=\"[^\"]*\b(sub|hint|desc|tip|note)\b|text-sm|t
 - 教培/科研原型（2026-12-05）：「医务/患者/随访」三页签删（C10）；列表卡标题下二级说明删（C2）；「来源：康复中心·含课件」删（C9）；「支持标签检索…」删并提炼 pill（C9+Move）。
 - PC 知情同意（2026-12-09）：两个 `panel__sub`（复述块名 + 解释归档/操作后果）漏拦 → C2 已升级为「按形态判」+ 按类名定位扫描。
 - **实验判例（2026-12-14）**：「还没有更多课程，点击右上角『新建课程』开始。」出现在已有列表下方的页尾，属**填充文案**，删（§6）。同轮的「保存失败」错误横幅**不得**因 `.alert-line` 一律删而被误删（§5）；「备注（选填）」保留（§5/C6）；条目「分类」用 pill 保留（§2 Move）；删除后清空 `.panel__sub/.res__rd/.form-extra` 空节点（§7）。
+
+## 12. 优化记录（每轮必做）
+
+每轮 design-trim 的处置都要留下一条「优化记录」，供「优化对比」页查看：
+
+1. **改之前**：先调用 `design_trim_snapshot` 工具，把本轮要优化页面的「优化前」原文存成快照（不传 files 时自动快照工作区的 .html 文件）。
+2. **改完以后**：调用 `design_trim_record` 工具一次，提交本轮有改动的页面：
+   `pages: [{ name, file, before, after, marks: [{ no, type, original, reason, after?, where? }] }]`
+   - `no` 页面内从 1 连续；`type` 取 `delete | shorten | move | fix`（Keep 不标）。
+   - `original` 是被处置文字的完整原文，必须能在「优化前」原文中原样找到。
+   - `reason` 写一句原因（如「页面级说明横幅 · C3」）。
+   - `shorten` / `move` / `fix` 另填 `after`；`move` 必填 `where`（去处，如「分类 pill」）。
+3. 没有改动的页面不要传；整轮没有改动就不调用 `design_trim_record`（不生成记录）。

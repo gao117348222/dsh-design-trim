@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-19",
+  "requirement": "REQ-002",
+  "runtime": "0.3.0-rc.4",
+  "viewport": "1280x800",
+  "demoRecord": {
+    "pages": 28,
+    "marksPerPage": 17,
+    "totalMarks": 476
+  },
+  "checks": {
+    "sidebarEntry": true,
+    "turnTailViewCompare": true,
+    "pageListCount": 28,
+    "marksRendered": 17,
+    "changeRows": 17,
+    "pageListScroll": {
+      "scrollHeight": 1086,
+      "clientHeight": 705
+    },
+    "mainScroll": {
+      "scrollHeight": 1333,
+      "clientHeight": 744
+    },
+    "paneScroll": {
+      "scrollHeight": 849,
+      "clientHeight": 480
+    },
+    "pageSwitch": "培训计划 第 4 / 28 页",
+    "viewModes": [
+      "split:2 panes",
+      "before:1 pane",
+      "after:1 pane"
+    ],
+    "markClickDetail": "2 / 删除 / 教师端 · 教学管理后台 / 角色身份描述 · C7",
+    "hoverTip": "2 · 删除 · 12 字",
+    "ariaLabel": "第 2 处，删除：教师端 · 教学管理后台",
+    "filters": {
+      "全部": 17,
+      "删除": 13,
+      "缩短": 1,
+      "挪动": 2,
+      "修根因": 1
+    },
+    "emptyState": true,
+    "skeletonState": true,
+    "errorRetry": true,
+    "fixes": [
+      "mark active class sync via useEffect (moved before early return)",
+      "ErrorView wrapped in dtp-root"
+    ]
+  },
+  "uxReviewFixes": [
+    "view switch active highlight (view dep)",
+    "sidebar entry resets to records on remount",
+    "default first mark active",
+    "ErrorView back button",
+    "detail aria-modal/Escape/focus",
+    "RecordsSkeleton",
+    "where demo values",
+    "theme tokens"
+  ]
+}

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300">
+  <rect width="640" height="300" rx="14" fill="#F4F6FB"/>
+  <rect x="48" y="48" width="248" height="204" rx="10" fill="#FFFFFF" stroke="#DCE2F0"/>
+  <rect x="344" y="48" width="248" height="204" rx="10" fill="#FFFFFF" stroke="#DCE2F0"/>
+  <text x="68" y="80" font-family="sans-serif" font-size="14" fill="#8A94AC">缩减前</text>
+  <rect x="68" y="96" width="180" height="10" rx="5" fill="#4D6BFE"/>
+  <rect x="68" y="118" width="208" height="7" rx="3.5" fill="#C9D2E6"/>
+  <rect x="68" y="134" width="150" height="6" rx="3" fill="#E4E9F5"/>
+  <rect x="68" y="150" width="196" height="6" rx="3" fill="#E4E9F5"/>
+  <rect x="68" y="176" width="208" height="6" rx="3" fill="#E4E9F5"/>
+  <rect x="68" y="192" width="120" height="6" rx="3" fill="#E4E9F5"/>
+  <rect x="68" y="216" width="208" height="20" rx="6" fill="#EAEFFB"/>
+  <text x="364" y="80" font-family="sans-serif" font-size="14" fill="#8A94AC">缩减后</text>
+  <rect x="364" y="96" width="180" height="10" rx="5" fill="#4D6BFE"/>
+  <rect x="364" y="124" width="196" height="6" rx="3" fill="#E4E9F5"/>
+  <rect x="364" y="140" width="150" height="6" rx="3" fill="#E4E9F5"/>
+  <rect x="364" y="176" width="208" height="6" rx="3" fill="#E4E9F5"/>
+  <rect x="364" y="216" width="108" height="20" rx="6" fill="#EAEFFB"/>
+  <path d="M300 140L332 140" stroke="#4D6BFE" stroke-width="3" stroke-linecap="round"/>
+  <path d="M324 132L334 140L324 148" fill="none" stroke="#4D6BFE" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

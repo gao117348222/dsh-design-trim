@@ -59,5 +59,20 @@
     "RecordsSkeleton",
     "where demo values",
     "theme tokens"
-  ]
+  ],
+  "v02": {
+    "AC_COMPARE_80": true,
+    "AC_COMPARE_81": true,
+    "AC_COMPARE_82": true,
+    "AC_COMPARE_83": true,
+    "AC_COMPARE_84": true,
+    "evidence": {
+      "backchat": true,
+      "collapsedWidth": 44,
+      "scrollTopPreserved": 300,
+      "dividerWidth": "2px",
+      "dividerRole": "separator",
+      "dividerSingleViewCount": 0
+    }
+  }
 }

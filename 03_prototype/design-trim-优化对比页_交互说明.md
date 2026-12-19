@@ -8,7 +8,7 @@
 - 原型文件：`03_prototype/design-trim-优化对比页.html`（浏览器直接打开，无依赖）
 - 对应 PRD：`02_prd/PRD_design-trim_优化对比页_v0.1.md`
 - 画布基准：1440 × 900
-- 截图：`03_prototype/shot-design-trim-compare.png`（并排对比默认态）· `03_prototype/shot-design-trim-compare-detail.png`（点标注 → 改动详情）
+- 截图：`03_prototype/shot-design-trim-compare.png`（并排对比默认态）· `03_prototype/shot-design-trim-compare-detail.png`（点标注 → 改动详情）· `03_prototype/shot-design-trim-compare-collapsed.png`（页面列表收起态）
 
 ## 原型是可点的
 
@@ -22,6 +22,8 @@
 | 改动清单 | 点一条 | 滚到优化前对应标注并选中，弹改动详情 |
 | 改动清单 | 点筛选 chip（全部 / 删除 / 缩短 / 挪动 / 修根因） | 只显示该类型 |
 | 改动详情 | 点 × | 关闭 |
+| 左上角「← 返回对话」 | 点击 | 返回进入本页前的对话（原型仅 toast「已返回对话」示意） |
+| 页面列表头 chevron 图标 | 点击 | 左侧页面列表收起成 44px 窄条（图标仍在，列表隐藏，右侧变宽）；再点展开，原选中页保留 |
 
 ## 默认态
 
@@ -33,3 +35,9 @@
 - 数据为空 / 载入中 / 加载失败三种状态（PRD §5.7 有规格，原型未画）。
 - 「查看对比」入口所在的对话消息与侧边栏「对比记录」列表。
 - 实际的快照、记录生成为实现层能力（见 PRD §4、§7）。
+
+## v0.2 新增（2026-12-19 用户反馈）
+
+- 左上角「← 返回对话」按钮：箭头图标 + 文字，点击回刚才的对话。
+- 左侧页面列表可收起/展开：列表头最右的 chevron 图标按钮（`aria-label` 收起页面列表 / 展开页面列表，`aria-expanded`）。收起后左栏 44px 窄条，列表隐藏；展开恢复原选中页。
+- 优化前 / 优化后两栏之间加灰色竖直分隔线（2px，`role=separator`）；单栏视图时隐藏。

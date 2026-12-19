@@ -18,18 +18,28 @@
 
   /* ---- top bar ---- */
   .topbar{flex:0 0 auto;height:56px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 20px}
-  .topbar-left{display:flex;align-items:baseline;gap:14px}
+  .topbar-left{display:flex;align-items:center;gap:10px}
   .topbar h1{margin:0;font-size:19px;letter-spacing:.2px}
   .topbar-time{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
   .topbar-summary{color:var(--muted);font-size:12.5px}
   .topbar-summary b{color:var(--ink);font-size:13px;font-weight:600}
+  .back-btn{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 9px 4px 6px;cursor:pointer;color:#334155;font-size:12.5px;line-height:1}
+  .back-btn:hover{background:#f1f5f9}
+  .back-btn svg{width:14px;height:14px}
 
   .layout{flex:1;min-height:0;display:flex}
 
   /* ---- left page list ---- */
   .pages{flex:0 0 244px;width:244px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-  .pages-head{flex:0 0 auto;padding:14px 16px 8px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;letter-spacing:.3px}
+  .pages-head{flex:0 0 auto;padding:14px 16px 8px;color:var(--muted);font-size:12px;display:flex;justify-content:space-between;align-items:center;letter-spacing:.3px}
+  .pages-toggle{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--muted);cursor:pointer;padding:0}
+  .pages-toggle:hover{background:#eef2f7;color:var(--ink)}
+  .pages-toggle svg{width:14px;height:14px;transition:transform .15s}
   .pages-scroll{flex:1;min-height:0;overflow-y:auto;padding:0 8px 14px}
+  .pages.is-collapsed{flex-basis:44px;width:44px}
+  .pages.is-collapsed .pages-head{justify-content:center;padding:14px 0 8px}
+  .pages.is-collapsed .pages-title,.pages.is-collapsed .pages-scroll{display:none}
+  .pages.is-collapsed .pages-toggle svg{transform:rotate(180deg)}
   .page-item{display:flex;align-items:center;justify-content:space-between;width:100%;padding:9px 10px 9px 12px;border:0;border-radius:8px;background:transparent;cursor:pointer;text-align:left;color:var(--ink);font-size:13.5px}
   .page-item:hover{background:#f1f5f9}
   .page-item.is-active{background:#e8f0ff;box-shadow:inset 3px 0 0 var(--brand);font-weight:600}
@@ -51,10 +61,12 @@
   .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
   .lg-del i{background:var(--red)} .lg-short i{background:var(--amber)} .lg-move i{background:var(--blue)} .lg-fix i{background:var(--purple)}
 
-  .compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .compare{display:grid;grid-template-columns:minmax(0,1fr) 2px minmax(0,1fr);column-gap:16px;align-items:stretch}
+  .compare-divider{width:2px;align-self:stretch;background:#aebccd;border-radius:1px}
   .compare[data-mode="before"],.compare[data-mode="after"]{grid-template-columns:1fr}
   .compare[data-mode="before"] .pane-after{display:none}
   .compare[data-mode="after"] .pane-before{display:none}
+  .compare[data-mode="before"] .compare-divider,.compare[data-mode="after"] .compare-divider{display:none}
   .pane{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;min-width:0}
   .pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.2px}
   .pane-before .pane-head{color:var(--red)}
@@ -127,21 +139,32 @@
   .detail-reason{margin:0;font-size:12.5px;line-height:1.6}
 
   .empty-note{padding:60px 20px;text-align:center;color:var(--muted)}
+  .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#111827;color:#fff;font-size:12px;padding:6px 12px;border-radius:6px;z-index:120;opacity:0;transition:opacity .15s;pointer-events:none}
+  .toast.show{opacity:1}
 </style>
 </head>
 <body>
 <div class="app">
   <header class="topbar">
     <div class="topbar-left">
+      <button class="back-btn" id="backBtn" type="button" aria-label="返回对话" title="返回对话">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>
+        返回对话
+      </button>
       <h1>优化对比</h1>
       <span class="topbar-time">2026-12-19 14:32</span>
     </div>
-    <div class="topbar-summary"><b id="summaryPages">15</b> 个页面 · 共 <b id="summaryMarks">0</b> 处标注</div>
+    <div class="topbar-summary"><b id="summaryPages">28</b> 个页面 · 共 <b id="summaryMarks">0</b> 处标注</div>
   </header>
 
   <div class="layout">
     <aside class="pages" aria-label="页面列表">
-      <div class="pages-head"><span>页面</span><span id="pagesCount">15</span></div>
+      <div class="pages-head">
+        <span class="pages-title">页面 <span id="pagesCount">28</span></span>
+        <button class="pages-toggle" id="pagesToggle" type="button" aria-label="收起页面列表" aria-expanded="true" title="收起页面列表">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3.5 5 8l4.5 4.5"/></svg>
+        </button>
+      </div>
       <div class="pages-scroll" id="pageList" role="listbox" aria-label="页面列表"></div>
     </aside>
 
@@ -170,6 +193,7 @@
           <div class="pane-head"><span>优化前</span><span id="beforeCount"></span></div>
           <div class="pane-scroll" id="beforeScroll"><div id="beforeScreen"></div></div>
         </section>
+        <div class="compare-divider" role="separator" aria-orientation="vertical"></div>
         <section class="pane pane-after" aria-label="优化后">
           <div class="pane-head"><span>优化后</span></div>
           <div class="pane-scroll"><div id="afterScreen"></div></div>
@@ -196,6 +220,8 @@
   <p class="detail-reason" id="detailReason"></p>
   <div id="detailAfterWrap" hidden><div class="detail-label">改后</div><p class="detail-text" id="detailAfter"></p></div>
 </aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
@@ -326,6 +352,27 @@
   var filters = document.getElementById('filters');
   var detail = document.getElementById('detail');
   var detailClose = document.getElementById('detailClose');
+  var pagesEl = document.querySelector('.pages');
+  var pagesToggle = document.getElementById('pagesToggle');
+  var backBtn = document.getElementById('backBtn');
+  var toastTimer = null;
+
+  function showToast(text) {
+    var t = document.getElementById('toast');
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 1200);
+  }
+
+  pagesToggle.addEventListener('click', function () {
+    var collapsed = pagesEl.classList.toggle('is-collapsed');
+    pagesToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    pagesToggle.setAttribute('aria-label', collapsed ? '展开页面列表' : '收起页面列表');
+    pagesToggle.setAttribute('title', collapsed ? '展开页面列表' : '收起页面列表');
+  });
+
+  backBtn.addEventListener('click', function () { showToast('已返回对话'); });
 
   // page list
   pageList.innerHTML = pages.map(function (p, i) {

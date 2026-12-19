@@ -253,8 +253,11 @@ window.__ModuleLoader__.load({
       const [activeNo, setActiveNo] = useState(null)
       const [detailNo, setDetailNo] = useState(null)
       const [hover, setHover] = useState(null)
+      const [listCollapsed, setListCollapsed] = useState(false)
       const beforeRef = useRef(null)
       const mainRef = useRef(null)
+      const pagesScrollRef = useRef(null)
+      const listScrollPosRef = useRef(0)
 
       const load = useCallback(function () {
         setStatus('loading')
@@ -265,9 +268,14 @@ window.__ModuleLoader__.load({
           const pgs = rec ? (rec.pages || []).filter(function (p) { return p.marks && p.marks.length > 0 }) : []
           const firstNo = pgs[0] && pgs[0].marks && pgs[0].marks[0] ? pgs[0].marks[0].no : null
           setPageIdx(0); setView('split'); setFilter('all'); setActiveNo(firstNo); setDetailNo(null); setHover(null)
+          setListCollapsed(false); listScrollPosRef.current = 0
         }).catch(function () { setStatus('error') })
       }, [recordId])
       useEffect(function () { load() }, [load])
+
+      useEffect(function () {
+        if (!listCollapsed && pagesScrollRef.current) pagesScrollRef.current.scrollTop = listScrollPosRef.current
+      }, [listCollapsed])
 
       const pages = useMemo(function () {
         if (!record) return []
@@ -311,6 +319,11 @@ window.__ModuleLoader__.load({
           if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'center' }) } catch (e) {} }
         })
       }, [])
+
+      const toggleList = useCallback(function () {
+        if (!listCollapsed && pagesScrollRef.current) listScrollPosRef.current = pagesScrollRef.current.scrollTop
+        setListCollapsed(function (v) { return !v })
+      }, [listCollapsed])
 
       if (status === 'loading') return h(SkeletonPage)
       if (status === 'error') return h(ErrorView, { onRetry: load, onBack: function () { setNav({ view: 'records' }) } })
@@ -360,6 +373,12 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dtp-root' },
         h('header', { className: 'dtp-topbar' },
           h('div', { className: 'dtp-topbar-left' },
+            h('button', {
+              type: 'button', className: 'dtp-backbtn dtp-backchat', 'aria-label': '返回对话', title: '返回对话',
+              onClick: function () { try { if (clientCtx && clientCtx.layout) clientCtx.layout.selectPanel('conversation') } catch (e) {} },
+            },
+              h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9.5 3.5 5 8l4.5 4.5' })),
+              '返回对话'),
             h('button', { type: 'button', className: 'dtp-backbtn', onClick: function () { setNav({ view: 'records' }) } }, '← 对比记录'),
             h('h1', { className: 'dtp-title' }, '优化对比'),
             h('span', { className: 'dtp-time' }, fmtTime(record.time))),
@@ -367,9 +386,17 @@ window.__ModuleLoader__.load({
             h('b', null, String(totalPages)), ' 个页面 · 共 ', h('b', null, String(totalMarks)), ' 处标注')),
 
         h('div', { className: 'dtp-layout' },
-          h('aside', { className: 'dtp-pages' },
-            h('div', { className: 'dtp-pages-head' }, '页面 · ' + pages.length),
-            h('div', { className: 'dtp-pages-scroll', role: 'listbox', 'aria-label': '页面列表' },
+          h('aside', { className: 'dtp-pages' + (listCollapsed ? ' is-collapsed' : '') },
+            h('div', { className: 'dtp-pages-head' },
+              h('span', { className: 'dtp-pages-title' }, '页面 · ' + pages.length),
+              h('button', {
+                type: 'button', className: 'dtp-pages-toggle',
+                'aria-label': listCollapsed ? '展开页面列表' : '收起页面列表',
+                'aria-expanded': listCollapsed ? 'false' : 'true',
+                title: listCollapsed ? '展开页面列表' : '收起页面列表',
+                onClick: toggleList,
+              }, h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9.5 3.5 5 8l4.5 4.5' })))),
+            h('div', { className: 'dtp-pages-scroll', role: 'listbox', 'aria-label': '页面列表', ref: pagesScrollRef },
               pages.map(function (p, i) {
                 return h('button', {
                   key: p.name + i,
@@ -415,6 +442,7 @@ window.__ModuleLoader__.load({
                   onMouseOver: onBeforeMouseOver, onMouseOut: onBeforeMouseOut,
                 }, h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: annotatedHtml } })))
                 : null,
+              view === 'split' ? h('div', { className: 'dtp-compare-divider', role: 'separator', 'aria-orientation': 'vertical' }) : null,
               view !== 'before' ? h('section', { className: 'dtp-pane dtp-pane-after', 'aria-label': '优化后' },
                 h('div', { className: 'dtp-pane-head' }, h('span', null, '优化后')),
                 h('div', { className: 'dtp-pane-scroll' },
@@ -499,13 +527,22 @@ window.__ModuleLoader__.load({
 .dtp-topbar-left{display:flex;align-items:baseline;gap:14px;min-width:0}
 .dtp-backbtn{border:0;background:transparent;cursor:pointer;color:var(--dsw-alias-label-secondary,#5b6b82);font-size:12px;padding:4px 6px;border-radius:6px}
 .dtp-backbtn:hover{background:var(--dsw-alias-bg-layer-2,#eef2f7);color:var(--dsw-alias-label-primary,#172033)}
+.dtp-backchat{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--dsw-alias-border-l1,#d9e1ec);background:var(--dsw-alias-bg-layer-1,#fff);padding:4px 9px 4px 6px;font-size:12.5px;line-height:1}
+.dtp-backchat svg{width:14px;height:14px}
 .dtp-title{margin:0;font-size:19px;letter-spacing:.2px;font-weight:700}
 .dtp-time{color:var(--dsw-alias-label-secondary,#5b6b82);font-size:12px;font-variant-numeric:tabular-nums}
 .dtp-summary{color:var(--dsw-alias-label-secondary,#5b6b82);font-size:12.5px;white-space:nowrap}
 .dtp-summary b{color:var(--dsw-alias-label-primary,#172033);font-size:13px;font-weight:600}
 .dtp-layout{flex:1 1 auto;min-height:0;display:flex}
-.dtp-pages{flex:0 0 244px;width:244px;background:var(--dsw-alias-bg-layer-1,#fff);border-right:1px solid var(--dsw-alias-border-l1,#d9e1ec);display:flex;flex-direction:column;min-height:0}
-.dtp-pages-head{flex:0 0 auto;padding:14px 16px 8px;color:var(--dsw-alias-label-secondary,#5b6b82);font-size:12px;letter-spacing:.3px}
+.dtp-pages{flex:0 0 244px;width:244px;background:var(--dsw-alias-bg-layer-1,#fff);border-right:1px solid var(--dsw-alias-border-l1,#d9e1ec);display:flex;flex-direction:column;min-height:0;transition:flex-basis .15s,width .15s}
+.dtp-pages.is-collapsed{flex:0 0 44px;width:44px}
+.dtp-pages.is-collapsed .dtp-pages-head{justify-content:center;padding:14px 0 8px}
+.dtp-pages.is-collapsed .dtp-pages-title,.dtp-pages.is-collapsed .dtp-pages-scroll{display:none}
+.dtp-pages.is-collapsed .dtp-pages-toggle svg{transform:rotate(180deg)}
+.dtp-pages-toggle{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--dsw-alias-label-secondary,#5b6b82);cursor:pointer;padding:0;flex:0 0 auto}
+.dtp-pages-toggle:hover{background:var(--dsw-alias-bg-layer-2,#eef2f7);color:var(--dsw-alias-label-primary,#172033)}
+.dtp-pages-toggle svg{width:14px;height:14px;transition:transform .15s}
+.dtp-pages-head{flex:0 0 auto;padding:14px 16px 8px;color:var(--dsw-alias-label-secondary,#5b6b82);font-size:12px;letter-spacing:.3px;display:flex;align-items:center;justify-content:space-between;gap:6px}
 .dtp-pages-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:0 8px 14px}
 .dtp-page-item{display:flex;align-items:center;justify-content:space-between;width:100%;padding:9px 10px 9px 12px;border:0;border-radius:8px;background:transparent;cursor:pointer;text-align:left;color:var(--dsw-alias-label-primary,#172033);font-size:13.5px}
 .dtp-page-item:hover{background:var(--dsw-alias-bg-layer-2,#f1f5f9)}
@@ -525,8 +562,9 @@ window.__ModuleLoader__.load({
 .dtp-lg{display:inline-flex;align-items:center;gap:4px}
 .dtp-lg-dot{display:inline-block;width:10px;height:10px;border-radius:2px}
 .dtp-lg-delete .dtp-lg-dot{background:var(--dtp-red,#dc2626)}.dtp-lg-shorten .dtp-lg-dot{background:var(--dtp-amber,#c26a08)}.dtp-lg-move .dtp-lg-dot{background:var(--dtp-blue,#2563eb)}.dtp-lg-fix .dtp-lg-dot{background:var(--dtp-purple,#7c3aed)}
-.dtp-compare{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.dtp-compare{display:grid;grid-template-columns:minmax(0,1fr) 2px minmax(0,1fr);column-gap:16px;align-items:stretch}
 .dtp-compare[data-mode="before"],.dtp-compare[data-mode="after"]{grid-template-columns:1fr}
+.dtp-compare-divider{width:2px;align-self:stretch;background:var(--dsw-alias-border-l2,#aebccd);border-radius:1px}
 .dtp-pane{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l1,#d9e1ec);border-radius:10px;overflow:hidden;min-width:0}
 .dtp-pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l1,#d9e1ec);font-size:12px;font-weight:700;letter-spacing:.2px}
 .dtp-pane-before .dtp-pane-head{color:var(--dtp-red,#dc2626)}

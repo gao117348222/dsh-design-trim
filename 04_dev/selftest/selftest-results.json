@@ -117,5 +117,17 @@
       },
       "all4types": true
     }
+  },
+  "bugfix_before_view_style": {
+    "rootCause": "annotateHtml removed <style>/<link> from before HTML -> real page CSS lost",
+    "fix": "keep style/link; wrap original CSS with @scope (.dtp-pane-html); html/body/:root -> :scope",
+    "verified": true,
+    "evidence": {
+      "accentColor": "rgb(225,29,72)",
+      "fontSize": "28px",
+      "boxBg": "rgb(240,244,255)",
+      "bodyFontUnchanged": true
+    },
+    "version": "0.2.5"
   }
 }

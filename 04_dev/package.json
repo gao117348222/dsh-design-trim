@@ -1,7 +1,7 @@
 {
   "name": "dsh-design-trim",
   "description": "删繁：把页面里只给评审者、实现者看的说明文字删掉，只留最终使用者要看的文案。提供 design-trim 技能、/design-trim 命令与优化对比页。",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": false,
   "publishConfig": {
     "access": "public"

@@ -78,6 +78,16 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------------------- annotate HTML
+    /** 原页面自带的 <style> 用 @scope 限定在 .dtp-pane-html 内，避免污染整个 DSH 界面；body/html 规则改 :scope。 */
+    function scopeOriginalStyles(host) {
+      host.querySelectorAll('style').forEach(function (s) {
+        var css = s.textContent || ''
+        css = css.replace(/(^|[},])\s*(?:html|body)\s*(?=[{,])/g, '$1 :scope')
+        css = css.replace(/:root/g, ':scope')
+        s.textContent = '@scope (.dtp-pane-html) {\n' + css + '\n}'
+      })
+    }
+
     /**
      * 把「优化前」HTML 里的原文原位包成高亮标注。
      * 只改 DOM 结构（包 span），不改原文文本；找不到原文的标注跳过。
@@ -87,7 +97,7 @@ window.__ModuleLoader__.load({
       if (!marks || !marks.length) return html
       const host = document.createElement('div')
       host.innerHTML = html
-      host.querySelectorAll('script,style,link,iframe,object,embed,meta').forEach(function (n) { n.remove() })
+      host.querySelectorAll('script,iframe,object,embed,meta').forEach(function (n) { n.remove() })
       const sorted = marks.slice().sort(function (a, b) { return a.no - b.no })
       for (let i = 0; i < sorted.length; i++) {
         const m = sorted[i]
@@ -97,6 +107,7 @@ window.__ModuleLoader__.load({
           acceptNode: function (node) {
             const p = node.parentElement
             if (p && p.closest('.dtp-mk')) return NodeFilter.FILTER_REJECT
+            if (p && p.closest('style,script,title')) return NodeFilter.FILTER_REJECT
             return node.nodeValue && node.nodeValue.indexOf(text) >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
           },
         })
@@ -131,6 +142,7 @@ window.__ModuleLoader__.load({
           span.appendChild(tag)
         }
       }
+      scopeOriginalStyles(host)
       return host.innerHTML
     }
 
@@ -151,6 +163,7 @@ window.__ModuleLoader__.load({
           el.textContent = kept ? (m.original || '') : (m.after || '')
           el.classList.toggle('mock-pill', !kept && m.type === 'move')
         })
+        scopeOriginalStyles(host)
         return host.innerHTML
       }
       return page.after || ''

@@ -1,7 +1,7 @@
 {
   "name": "dsh-design-trim",
-  "description": "页面内容精简自检技能（design-trim）作为内置技能提供，让 Agent 一键调用跨端页面设计精简清单。",
-  "version": "0.2.1",
+  "description": "删繁：把页面里只给评审者、实现者看的说明文字删掉，只留最终使用者要看的文案。提供 design-trim 技能、/design-trim 命令与优化对比页。",
+  "version": "0.2.2",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -63,6 +63,7 @@
     "dsh-plugin",
     "agent-skill",
     "design-trim",
+    "删繁",
     "ui-copy",
     "prototype",
     "content-design"

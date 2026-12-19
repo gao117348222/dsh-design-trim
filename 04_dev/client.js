@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useCallback, useEffect, useMemo, useRef, useState } = React
+    const { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } = React
 
     const TYPE_LABEL = { delete: '删除', shorten: '缩短', move: '挪动', fix: '修根因' }
     const TYPE_KEYS = ['delete', 'shorten', 'move', 'fix']
@@ -67,12 +67,22 @@ window.__ModuleLoader__.load({
         ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes())
     }
 
+    function keptSignature(map) {
+      const parts = []
+      Object.keys(map || {}).forEach(function (k) {
+        const ks = Object.keys(map[k] || {}).map(Number).sort(function (a, b) { return a - b })
+        if (ks.length) parts.push(k + ':' + ks.join(','))
+      })
+      parts.sort()
+      return parts.join('|')
+    }
+
     // ------------------------------------------------------- annotate HTML
     /**
      * 把「优化前」HTML 里的原文原位包成高亮标注。
      * 只改 DOM 结构（包 span），不改原文文本；找不到原文的标注跳过。
      */
-    function annotateHtml(html, marks) {
+    function annotateHtml(html, marks, keptMap) {
       if (!html) return ''
       if (!marks || !marks.length) return html
       const host = document.createElement('div')
@@ -99,22 +109,51 @@ window.__ModuleLoader__.load({
           range.setStart(node, at)
           range.setEnd(node, at + text.length)
         } catch (e) { continue }
+        const kept = !!(keptMap && keptMap[String(m.no)])
         const span = document.createElement('span')
-        const label = TYPE_LABEL[m.type] || m.type
-        span.className = 'dtp-mk dtp-mk-' + m.type
+        const label = kept ? '已保留' : (TYPE_LABEL[m.type] || m.type)
+        span.className = 'dtp-mk dtp-mk-' + m.type + (kept ? ' dtp-mk-preserved' : '')
         span.setAttribute('role', 'button')
         span.setAttribute('tabindex', '0')
         span.setAttribute('data-mk-no', String(m.no))
         span.setAttribute('data-mk-type', String(m.type))
         span.setAttribute('aria-label', '第 ' + m.no + ' 处，' + label + '：' + text)
-        span.setAttribute('title', m.no + ' · ' + label + ' · ' + text.length + ' 字')
+        span.setAttribute('title', m.no + ' · ' + label + ' · ' + text.length + ' 字' + (kept ? ' · 已保留' : ''))
         try { range.surroundContents(span) } catch (e) { continue }
         const num = document.createElement('span')
         num.className = 'dtp-mk-no'
         num.textContent = String(m.no)
         span.appendChild(num)
+        if (kept) {
+          const tag = document.createElement('span')
+          tag.className = 'dtp-mk-kept'
+          tag.textContent = '已保留'
+          span.appendChild(tag)
+        }
       }
       return host.innerHTML
+    }
+
+    /** 把「优化后」HTML 中的 data-rst 占位按 kept 填回原文（或改后文字）。 */
+    function fillAfterHtml(page, keptMap) {
+      const host = document.createElement('div')
+      host.innerHTML = page.after || ''
+      const marks = page.marks || []
+      const byNo = {}
+      marks.forEach(function (m) { byNo[String(m.no)] = m })
+      const slots = host.querySelectorAll('[data-rst]')
+      if (slots.length) {
+        slots.forEach(function (el) {
+          const no = el.getAttribute('data-rst')
+          const m = byNo[no]
+          if (!m) return
+          const kept = !!(keptMap && keptMap[no])
+          el.textContent = kept ? (m.original || '') : (m.after || '')
+          el.classList.toggle('mock-pill', !kept && m.type === 'move')
+        })
+        return host.innerHTML
+      }
+      return page.after || ''
     }
 
     // ------------------------------------------------------------- basics
@@ -171,7 +210,11 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------- detail card
     function DetailPopover(props) {
       const m = props.mark
+      const kept = !!props.kept
       const closeRef = useRef(null)
+      const boxRef = useRef(null)
+      const [pos, setPos] = useState(null)
+
       useEffect(function () {
         if (!m) return
         const onKey = function (e) { if (e.key === 'Escape') props.onClose() }
@@ -179,14 +222,56 @@ window.__ModuleLoader__.load({
         if (closeRef.current && closeRef.current.focus) closeRef.current.focus()
         return function () { window.removeEventListener('keydown', onKey) }
       }, [m && m.no])
+
+      // 锚定在被点标注旁边：在控件右侧，放不下翻左侧；不超出视口；不压住保存按钮
+      const place = function () {
+        if (!m || !boxRef.current || !props.getAnchor) return
+        const a = props.getAnchor()
+        if (!a) return
+        const r = a.getBoundingClientRect()
+        const bw = boxRef.current.offsetWidth || 360
+        const bh = boxRef.current.offsetHeight || 300
+        const gap = 10
+        let left = r.right + gap
+        if (left + bw > window.innerWidth - 8) left = r.left - bw - gap
+        if (left < 8) left = 8
+        let top = r.top
+        if (top + bh > window.innerHeight - 8) top = window.innerHeight - bh - 8
+        if (top < 8) top = 8
+        const dock = document.querySelector('.dtp-save-dock')
+        if (dock) {
+          const fr = dock.getBoundingClientRect()
+          if (left < fr.right && left + bw > fr.left && top < fr.bottom && top + bh > fr.top) {
+            top = fr.top - bh - 8
+            if (top < 8) { top = 8; left = Math.min(left, fr.left - bw - 8); if (left < 8) left = 8 }
+          }
+        }
+        setPos(function (prev) { return prev && prev.left === left && prev.top === top ? prev : { left: left, top: top } })
+      }
+      useLayoutEffect(function () { place() })
+      useEffect(function () {
+        if (!m) return
+        window.addEventListener('scroll', place, true)
+        window.addEventListener('resize', place)
+        return function () {
+          window.removeEventListener('scroll', place, true)
+          window.removeEventListener('resize', place)
+        }
+      }, [m && m.no, kept])
+
       if (!m) return null
-      return h('aside', { className: 'dtp-detail', role: 'dialog', 'aria-modal': 'true', 'aria-label': '改动详情' },
+      const typeLabel = kept ? '已保留' : (TYPE_LABEL[m.type] || m.type)
+      return h('aside', {
+        ref: boxRef,
+        style: pos ? { left: pos.left + 'px', top: pos.top + 'px' } : { left: '8px', top: '8px', visibility: 'hidden' },
+        className: 'dtp-detail', role: 'dialog', 'aria-modal': 'true', 'aria-label': '改动详情',
+      },
         h('div', { className: 'dtp-detail-top' },
           h('strong', null, '改动详情'),
           h('button', { type: 'button', ref: closeRef, className: 'dtp-detail-close', 'aria-label': '关闭', onClick: props.onClose }, '×')),
         h('div', { className: 'dtp-detail-tagrow' },
-          h('span', { className: 'dtp-detail-no dtp-bg-' + m.type }, String(m.no)),
-          h('span', { className: 'dtp-detail-type dtp-fg-' + m.type }, TYPE_LABEL[m.type] || m.type)),
+          h('span', { className: 'dtp-detail-no ' + (kept ? 'dtp-bg-kept' : 'dtp-bg-' + m.type) }, String(m.no)),
+          h('span', { className: 'dtp-detail-type ' + (kept ? 'dtp-fg-kept' : 'dtp-fg-' + m.type) }, typeLabel)),
         h('div', { className: 'dtp-detail-label' }, '原文'),
         h('p', { className: 'dtp-detail-text' }, m.original || ''),
         h('div', { className: 'dtp-detail-label' }, '原因'),
@@ -196,7 +281,9 @@ window.__ModuleLoader__.load({
           h('p', { className: 'dtp-detail-text' }, m.after)) : null,
         m.where ? h('div', { className: 'dtp-detail-where' },
           h('div', { className: 'dtp-detail-label' }, '去处'),
-          h('p', { className: 'dtp-detail-text' }, m.where)) : null)
+          h('p', { className: 'dtp-detail-text' }, m.where)) : null,
+        h('div', { className: 'dtp-detail-actions' },
+          h('button', { type: 'button', className: 'dtp-keep-btn', 'aria-label': kept ? '取消保留' : '保留原文', onClick: props.onToggleKeep }, kept ? '取消保留' : '保留原文')))
     }
 
     // --------------------------------------------------------- compare page
@@ -211,10 +298,15 @@ window.__ModuleLoader__.load({
       const [detailNo, setDetailNo] = useState(null)
       const [hover, setHover] = useState(null)
       const [listCollapsed, setListCollapsed] = useState(false)
+      const [keptMap, setKeptMap] = useState({})
+      const [savedKeptSig, setSavedKeptSig] = useState('')
+      const [toast, setToast] = useState('')
+      const [saving, setSaving] = useState(false)
       const beforeRef = useRef(null)
       const mainRef = useRef(null)
       const pagesScrollRef = useRef(null)
       const listScrollPosRef = useRef(0)
+      const toastTimerRef = useRef(null)
 
       const load = useCallback(function () {
         setStatus('loading')
@@ -224,6 +316,13 @@ window.__ModuleLoader__.load({
           setStatus('ready')
           const pgs = rec ? (rec.pages || []).filter(function (p) { return p.marks && p.marks.length > 0 }) : []
           const firstNo = pgs[0] && pgs[0].marks && pgs[0].marks[0] ? pgs[0].marks[0].no : null
+          const init = {}
+          ;(rec ? (rec.pages || []) : []).forEach(function (p, i) {
+            if (Array.isArray(p.kept) && p.kept.length) {
+              const mm = {}; p.kept.forEach(function (x) { mm[String(x)] = true }); init[String(i)] = mm
+            }
+          })
+          setKeptMap(init); setSavedKeptSig(keptSignature(init))
           setPageIdx(0); setView('split'); setFilter('all'); setActiveNo(firstNo); setDetailNo(null); setHover(null)
           setListCollapsed(false); listScrollPosRef.current = 0
         }).catch(function () { setStatus('error') })
@@ -234,23 +333,41 @@ window.__ModuleLoader__.load({
         if (!listCollapsed && pagesScrollRef.current) pagesScrollRef.current.scrollTop = listScrollPosRef.current
       }, [listCollapsed])
 
+      useEffect(function () {
+        return function () { if (toastTimerRef.current) clearTimeout(toastTimerRef.current) }
+      }, [])
+
       const pages = useMemo(function () {
         if (!record) return []
         return (record.pages || []).filter(function (p) { return p.marks && p.marks.length > 0 })
       }, [record])
 
       const page = pages.length ? pages[Math.min(pageIdx, pages.length - 1)] : null
+      const keptForPage = keptMap[String(pageIdx)] || {}
+      const keptCount = page ? page.marks.filter(function (m) { return !!keptForPage[String(m.no)] }).length : 0
+      const changeCount = page ? page.marks.length - keptCount : 0
+      const dirty = keptSignature(keptMap) !== savedKeptSig
+
       const annotatedHtml = useMemo(function () {
         if (!page) return ''
-        return annotateHtml(page.before || '', page.marks || [])
-      }, [page])
+        return annotateHtml(page.before || '', page.marks || [], keptForPage)
+      }, [page, keptMap, pageIdx])
+
+      const afterHtml = useMemo(function () {
+        if (!page) return ''
+        return fillAfterHtml(page, keptForPage)
+      }, [page, keptMap, pageIdx])
 
       const counts = useMemo(function () {
         const c = { all: page ? page.marks.length : 0 }
         TYPE_KEYS.forEach(function (t) { c[t] = 0 })
-        if (page) page.marks.forEach(function (m) { if (c[m.type] !== undefined) c[m.type]++ })
+        c.kept = 0
+        if (page) page.marks.forEach(function (m) {
+          if (keptForPage[String(m.no)]) c.kept++
+          else if (c[m.type] !== undefined) c[m.type]++
+        })
         return c
-      }, [page])
+      }, [page, keptMap, pageIdx])
 
       // 标注的高亮态：dangerouslySetInnerHTML 生成的 DOM 由这里按 activeNo 同步 .is-active
       useEffect(function () {
@@ -282,6 +399,49 @@ window.__ModuleLoader__.load({
         setListCollapsed(function (v) { return !v })
       }, [listCollapsed])
 
+      const toggleKeep = useCallback(function (no) {
+        setKeptMap(function (prev) {
+          const next = Object.assign({}, prev)
+          const k = String(pageIdx)
+          const cur = Object.assign({}, next[k] || {})
+          if (cur[String(no)]) delete cur[String(no)]
+          else cur[String(no)] = true
+          if (Object.keys(cur).length) next[k] = cur
+          else delete next[k]
+          return next
+        })
+      }, [pageIdx])
+
+      const flash = function (text) {
+        setToast(text)
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+        toastTimerRef.current = setTimeout(function () { setToast('') }, 1200)
+      }
+
+      const doSave = function () {
+        if (!dirty || saving) return
+        setSaving(true)
+        const payload = (record.pages || []).map(function (p, i) {
+          const mm = keptMap[String(i)] || {}
+          return { index: i, name: p.name, kept: Object.keys(mm).map(Number).sort(function (a, b) { return a - b }) }
+        })
+        api('saveKeep', { id: recordId, pages: payload }).then(function () {
+          setSavedKeptSig(keptSignature(keptMap)); setSaving(false); flash('已保存')
+        }).catch(function () { setSaving(false); flash('保存失败，请重试') })
+      }
+
+      const leaveToConversation = function () {
+        if (dirty && !window.confirm('有未保存的修改，确定离开吗？')) return
+        try { if (clientCtx && clientCtx.layout) clientCtx.layout.selectPanel('conversation') } catch (e) {}
+      }
+
+      useEffect(function () {
+        if (!dirty) return
+        const onBeforeUnload = function (e) { e.preventDefault(); e.returnValue = '' }
+        window.addEventListener('beforeunload', onBeforeUnload)
+        return function () { window.removeEventListener('beforeunload', onBeforeUnload) }
+      }, [dirty])
+
       if (status === 'loading') return h(SkeletonPage)
       if (status === 'error') return h(ErrorView, { onRetry: load })
       if (!record) return h(ErrorView, { onRetry: load })
@@ -292,7 +452,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dtp-topbar-left' },
               h('button', {
                 type: 'button', className: 'dtp-backbtn dtp-backchat', 'aria-label': '返回', title: '返回',
-                onClick: function () { try { if (clientCtx && clientCtx.layout) clientCtx.layout.selectPanel('conversation') } catch (e) {} },
+                onClick: leaveToConversation,
               },
                 h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9.5 3.5 5 8l4.5 4.5' })),
                 '返回'),
@@ -305,8 +465,17 @@ window.__ModuleLoader__.load({
       ;(record.pages || []).forEach(function (p) { totalMarks += (p.marks || []).length })
 
       const chipTypes = ['all'].concat(TYPE_KEYS.filter(function (t) { return counts[t] > 0 }))
-      const changeList = page.marks.filter(function (m) { return filter === 'all' || m.type === filter })
+      if (counts.kept > 0) chipTypes.push('kept')
+      const chipLabel = function (k) { return k === 'all' ? '全部' : (k === 'kept' ? '已保留' : TYPE_LABEL[k]) }
+      const changeList = page.marks.filter(function (m) {
+        if (filter === 'all') return true
+        if (filter === 'kept') return !!keptForPage[String(m.no)]
+        return !keptForPage[String(m.no)] && m.type === filter
+      })
       const detailMark = detailNo != null ? page.marks.find(function (m) { return m.no === detailNo }) : null
+      const getDetailAnchor = function () {
+        return beforeRef.current ? beforeRef.current.querySelector('[data-mk-no="' + detailNo + '"]') : null
+      }
 
       const onBeforeClick = function (e) {
         const t = e.target && e.target.closest ? e.target.closest('[data-mk-no]') : null
@@ -325,7 +494,8 @@ window.__ModuleLoader__.load({
         const m = page.marks.find(function (x) { return x.no === no })
         if (!m) return
         const r = t.getBoundingClientRect()
-        setHover({ text: m.no + ' · ' + (TYPE_LABEL[m.type] || m.type) + ' · ' + String(m.original || '').length + ' 字', left: Math.max(4, r.left), top: Math.max(4, r.top - 26) })
+        const kept = !!keptForPage[String(no)]
+        setHover({ text: m.no + ' · ' + (kept ? '已保留' : (TYPE_LABEL[m.type] || m.type)) + ' · ' + String(m.original || '').length + ' 字' + (kept ? ' · 已保留' : ''), left: Math.max(4, r.left), top: Math.max(4, r.top - 26) })
       }
       const onBeforeMouseOut = function (e) {
         const t = e.target && e.target.closest ? e.target.closest('[data-mk-no]') : null
@@ -337,7 +507,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dtp-topbar-left' },
             h('button', {
               type: 'button', className: 'dtp-backbtn dtp-backchat', 'aria-label': '返回', title: '返回',
-              onClick: function () { try { if (clientCtx && clientCtx.layout) clientCtx.layout.selectPanel('conversation') } catch (e) {} },
+              onClick: leaveToConversation,
             },
               h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9.5 3.5 5 8l4.5 4.5' })),
               '返回'),
@@ -359,6 +529,7 @@ window.__ModuleLoader__.load({
               }, h('svg', { viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': 'true' }, h('path', { d: 'M9.5 3.5 5 8l4.5 4.5' })))),
             h('div', { className: 'dtp-pages-scroll', role: 'listbox', 'aria-label': '页面列表', ref: pagesScrollRef },
               pages.map(function (p, i) {
+                const kc = Object.keys(keptMap[String(i)] || {}).length
                 return h('button', {
                   key: p.name + i,
                   type: 'button',
@@ -368,7 +539,7 @@ window.__ModuleLoader__.load({
                   onClick: function () { selectPage(i) },
                 },
                   h('span', { className: 'dtp-pi-name' }, p.name),
-                  h('span', { className: 'dtp-pi-num' }, String(p.marks.length)))
+                  h('span', { className: 'dtp-pi-num' }, String(p.marks.length - kc)))
               }))),
 
           h('main', { className: 'dtp-main', ref: mainRef },
@@ -407,21 +578,24 @@ window.__ModuleLoader__.load({
               view !== 'before' ? h('section', { className: 'dtp-pane dtp-pane-after', 'aria-label': '优化后' },
                 h('div', { className: 'dtp-pane-head' }, h('span', null, '优化后')),
                 h('div', { className: 'dtp-pane-scroll' },
-                  h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: page.after || '' } })))
+                  h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: afterHtml } })))
                 : null),
 
             h('section', { className: 'dtp-changes', 'aria-label': '改动清单' },
               h('div', { className: 'dtp-changes-head' },
-                h('h2', { className: 'dtp-changes-title' }, '改动 ' + page.marks.length + ' 处'),
+                h('h2', { className: 'dtp-changes-title' }, '改动 ' + changeCount + ' 处',
+                  keptCount > 0 ? h('span', { className: 'dtp-preserved-count' }, '已保留 ' + keptCount + ' 处') : null),
                 h('div', { className: 'dtp-chips' }, chipTypes.map(function (k) {
                   return h('button', {
                     key: k, type: 'button',
                     className: 'dtp-chip' + (filter === k ? ' is-active' : ''),
                     'aria-pressed': filter === k ? 'true' : 'false',
                     onClick: function () { setFilter(k) },
-                  }, (k === 'all' ? '全部' : TYPE_LABEL[k]) + ' ' + counts[k])
+                  }, chipLabel(k) + ' ' + counts[k])
                 }))),
               h('ol', { className: 'dtp-change-list' }, changeList.map(function (m) {
+                const mk = !!keptForPage[String(m.no)]
+                const tk = mk ? 'kept' : m.type
                 return h('li', { key: m.no },
                   h('button', {
                     type: 'button',
@@ -430,12 +604,26 @@ window.__ModuleLoader__.load({
                     onClick: function () { activateMark(m.no) },
                   },
                     h('span', { className: 'dtp-change-no' }, String(m.no)),
-                    h('span', { className: 'dtp-change-type dtp-ct-' + m.type }, TYPE_LABEL[m.type] || m.type),
+                    h('span', { className: 'dtp-change-type dtp-ct-' + tk }, mk ? '已保留' : (TYPE_LABEL[m.type] || m.type)),
                     h('span', { className: 'dtp-change-text' }, m.original || '')))
               })))),
+        ),
 
-        detailMark ? h(DetailPopover, { mark: detailMark, onClose: function () { setDetailNo(null) } }) : null,
-        hover ? h('div', { className: 'dtp-tip', style: { left: hover.left + 'px', top: hover.top + 'px' } }, hover.text) : null))
+        detailMark ? h(DetailPopover, {
+          mark: detailMark,
+          kept: !!keptForPage[String(detailMark.no)],
+          onClose: function () { setDetailNo(null) },
+          onToggleKeep: function () { toggleKeep(detailMark.no) },
+          getAnchor: getDetailAnchor,
+        }) : null,
+        hover ? h('div', { className: 'dtp-tip', style: { left: hover.left + 'px', top: hover.top + 'px' } }, hover.text) : null,
+        h('div', { className: 'dtp-save-dock' },
+          dirty ? h('span', { className: 'dtp-save-msg' }, '有未保存的修改') : null,
+          h('button', {
+            type: 'button', className: 'dtp-save-fab' + (dirty ? ' is-dirty' : ''), disabled: !dirty || saving,
+            'aria-label': '保存修改', onClick: doSave,
+          }, saving ? '保存中…' : '保存修改')),
+        toast ? h('div', { className: 'dtp-toast show', role: 'status', 'aria-live': 'polite' }, toast) : null)
     }
 
     // ------------------------------------------------------ 查看对比 turnTail
@@ -527,7 +715,8 @@ window.__ModuleLoader__.load({
 .dtp-lg-dot{display:inline-block;width:10px;height:10px;border-radius:2px}
 .dtp-lg-delete .dtp-lg-dot{background:var(--dtp-red,#dc2626)}.dtp-lg-shorten .dtp-lg-dot{background:var(--dtp-amber,#c26a08)}.dtp-lg-move .dtp-lg-dot{background:var(--dtp-blue,#2563eb)}.dtp-lg-fix .dtp-lg-dot{background:var(--dtp-purple,#7c3aed)}
 .dtp-compare{display:grid;grid-template-columns:minmax(0,1fr) 2px minmax(0,1fr);column-gap:16px;align-items:stretch}
-.dtp-compare[data-mode="before"],.dtp-compare[data-mode="after"]{grid-template-columns:1fr}
+.dtp-compare[data-mode="before"],.dtp-compare[data-mode="after"]{grid-template-columns:minmax(0,1fr);justify-items:center}
+.dtp-compare[data-mode="before"] .dtp-pane,.dtp-compare[data-mode="after"] .dtp-pane{width:calc((100% - 34px)/2);max-width:100%}
 .dtp-compare-divider{width:2px;align-self:stretch;background:var(--dsw-alias-border-l2,#aebccd);border-radius:1px}
 .dtp-pane{background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l1,#d9e1ec);border-radius:10px;overflow:hidden;min-width:0}
 .dtp-pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--dsw-alias-border-l1,#d9e1ec);font-size:12px;font-weight:700;letter-spacing:.2px}
@@ -536,6 +725,7 @@ window.__ModuleLoader__.load({
 .dtp-pane-count{font-weight:400;font-size:11.5px}
 .dtp-pane-scroll{padding:12px 12px 16px;max-height:60vh;overflow:auto}
 .dtp-pane-html{font-size:12px;line-height:1.6}
+.dtp-pane-html [data-rst]:empty{display:none}
 
 /* ---- 被优化页面的原始内容（原型 HTML 的 .mock 系列） ---- */
 .dtp-pane-html .mock{font-size:12px;line-height:1.6}
@@ -591,18 +781,25 @@ window.__ModuleLoader__.load({
 .dtp-change-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary,#334155)}
 
 /* ---- 改动详情 ---- */
-.dtp-detail{position:fixed;right:24px;bottom:24px;width:360px;max-width:calc(100vw - 48px);background:var(--dsw-alias-bg-overlay,#fff);border:1px solid var(--dsw-alias-border-l1,#d9e1ec);border-radius:12px;box-shadow:0 14px 40px rgba(16,24,40,.22);padding:14px 16px 16px;z-index:50}
+.dtp-detail{position:fixed;width:360px;max-width:calc(100vw - 48px);background:var(--dsw-alias-bg-overlay,#fff);border:1px solid var(--dsw-alias-border-l1,#d9e1ec);border-radius:12px;box-shadow:0 14px 40px rgba(16,24,40,.22);padding:14px 16px 16px;z-index:50}
 .dtp-detail-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .dtp-detail-top strong{font-size:13px}
 .dtp-detail-close{border:0;background:transparent;font-size:18px;line-height:1;color:var(--dsw-alias-label-secondary,#5b6b82);cursor:pointer;padding:0 4px}
 .dtp-detail-tagrow{display:flex;align-items:center;gap:8px;margin-bottom:8px}
 .dtp-detail-no{display:inline-flex;min-width:20px;height:20px;border-radius:10px;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700}
-.dtp-bg-delete{background:#dc2626}.dtp-bg-shorten{background:#c26a08}.dtp-bg-move{background:#2563eb}.dtp-bg-fix{background:#7c3aed}
-.dtp-fg-delete{color:#dc2626}.dtp-fg-shorten{color:#c26a08}.dtp-fg-move{color:#2563eb}.dtp-fg-fix{color:#7c3aed}
+.dtp-bg-delete{background:#dc2626}.dtp-bg-shorten{background:#c26a08}.dtp-bg-move{background:#2563eb}.dtp-bg-fix{background:#7c3aed}.dtp-bg-kept{background:#64748b}
+.dtp-fg-delete{color:#dc2626}.dtp-fg-shorten{color:#c26a08}.dtp-fg-move{color:#2563eb}.dtp-fg-fix{color:#7c3aed}.dtp-fg-kept{color:#64748b}
+.dtp-mk-preserved{--mk-color:#64748b;border-style:solid;background:#eef2f6}
+.dtp-mk-kept{display:inline-block;margin-left:3px;padding:0 3px;border-radius:3px;background:#e2e8f0;color:#475569;font-size:9px;font-weight:700;line-height:13px}
+.dtp-ct-kept{background:#e2e8f0;color:#475569}
 .dtp-detail-type{font-size:12px;font-weight:700}
 .dtp-detail-label{font-size:11px;color:var(--dsw-alias-label-secondary,#5b6b82);margin:8px 0 2px}
 .dtp-detail-text{margin:0;font-size:12.5px;line-height:1.6;white-space:pre-wrap}
 .dtp-detail-reason{margin:0;font-size:12.5px;line-height:1.6}
+.dtp-detail-actions{margin-top:12px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l1,#e8edf5)}
+.dtp-keep-btn{border:1px solid var(--dsw-alias-brand-primary,#2f6fed);background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-brand-primary,#2f6fed);border-radius:6px;padding:5px 10px;font-size:12.5px;cursor:pointer}
+.dtp-keep-btn:hover{background:var(--dsw-alias-bg-layer-2,#eef4ff)}
+.dtp-preserved-count{font-size:11.5px;font-weight:400;color:var(--dsw-alias-label-secondary,#5b6b82);margin-left:6px}
 
 /* ---- 状态 / 骨架 ---- */
 .dtp-state{height:100%;min-height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center}
@@ -624,6 +821,13 @@ window.__ModuleLoader__.load({
 .dtp-view-compare:hover{background:var(--dsw-alias-bg-layer-2,#eef5ff)}
 
 /* ---- tooltip ---- */
+.dtp-save-dock{position:fixed;right:24px;bottom:24px;z-index:70;display:flex;align-items:center;gap:10px}
+.dtp-save-msg{font-size:12px;color:var(--dsw-alias-label-secondary,#5b6b82);background:var(--dsw-alias-bg-overlay,#fff);padding:4px 8px;border-radius:5px}
+.dtp-save-fab{border:0;border-radius:999px;padding:11px 18px;font-size:13px;font-weight:700;background:#cbd5e1;color:#475569;box-shadow:0 4px 14px rgba(16,24,40,.16);cursor:not-allowed;transition:background .15s,box-shadow .15s,transform .15s}
+.dtp-save-fab:disabled{cursor:not-allowed}
+.dtp-save-fab.is-dirty{background:var(--dsw-alias-brand-primary,#2f6fed);color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(47,111,237,.4);transform:translateY(-1px)}
+.dtp-toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--dsw-alias-bg-overlay,#111827);color:var(--dsw-alias-label-primary,#fff);border:1px solid var(--dsw-alias-border-l1,#334155);font-size:12px;padding:6px 12px;border-radius:6px;z-index:120;opacity:0;transition:opacity .15s;pointer-events:none}
+.dtp-toast.show{opacity:1}
 .dtp-tip{position:fixed;z-index:99;background:var(--dsw-alias-bg-overlay,#111827);color:var(--dsw-alias-label-primary,#fff);border:1px solid var(--dsw-alias-border-l1,#334155);font-size:11px;padding:3px 7px;border-radius:4px;pointer-events:none;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 `
 

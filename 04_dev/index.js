@@ -14,7 +14,7 @@
 
 import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { join, dirname, basename } from 'node:path'
+import { join, dirname, basename, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { BUNDLED_SKILL_RANK } from '@deepseek-ai/dsh-skill'
@@ -30,7 +30,7 @@ const RESOURCE_BASE = {
 const INVOCATION = { modelInvocable: true, userInvocable: true }
 
 const DESCRIPTION =
-  '必读——只要本次任务涉及「做 / 画 / 设计 / 写 / 改 / 调整 / 优化 prototype（原型）页面」，或任何前端界面 / UI 界面 / 页面（Web 后台、小程序、移动端 App、桌面端、H5、管理后台、Dashboard、表单页、详情页、列表页）的新增、创建、修改、重新设计、迭代、重构、改版，就必须先加载本技能并逐条对照，把「给评审者 / 实现者看、而不是给最终使用者看」的内容全部删掉。核心判据：这句话是给最终使用者（操作者）看的，还是给评审者 / 实现者看的？后者一律删。**判据按「这句话在干什么」的形态走，不按措辞白名单：复述块名 / 解释数据来历 / 讲操作后果 / 贴功能标签 / 教操作 / 交代系统怎么搭的 —— 命中形态就删，即使具体句子从没在判例里出现过。** 覆盖：原型元信息、常驻解释小字、**区块/卡片标题下的二级说明小字（panel__sub、.sub、任何标题正下方的灰字，只要在复述块名或解释数据来历/操作后果）**、页面级说明横幅、重复的块标题、草稿态与状态展示、冗余标签、角色/系统身份描述与登录引导语（登录页「教师端 · 教学管理后台」「请使用XX账号登录」「页脚·系统署名」，「教师端登录」应精简为「登录」）、表单/操作区里的系统设计说明与关联指引（Form extra、字段旁灰字，如「此处仅做关联」「请到XX页修改」「同步生效」这类解释模块关系/去哪改的文本），以及一批默认不放的字段与交互。触发词（即使用户没说这些词，只要在动原型/页面就应触发）：原型、做原型、画原型、改原型、页面、界面、UI、前端、设计页面、新建页面、修改页面、调整页面、重做页面、页面改版、界面调整、页面精简、删掉这段文字、说明小字、解释小字、二级说明、列表副标题、卡下小字、panel__sub、标题下小字、复述块名、数据来历、说明横幅、太啰嗦、不需要状态、不要草稿、重复标题、登录页、教师端、教学管理后台、页脚文字、副标题、独立维护、仅做关联、此处仅、同步生效、关联说明、系统说明、配了才显示、不配则不显示、才会显示、则显示、设计自检、页面检查、支持检索、附件归档、来源冗余、功能特性说明、刻意页签、角色页签、分群切换。'
+  '必读——只要本次任务涉及「做 / 画 / 设计 / 写 / 改 / 调整 / 优化 prototype（原型）页面」，或任何前端界面 / UI 界面 / 页面（Web 后台、小程序、移动端 App、桌面端、H5、管理后台、Dashboard、表单页、详情页、列表页）的新增、创建、修改、重新设计、迭代、重构、改版，就必须先加载本技能并逐条对照，把「给评审者 / 实现者看、而不是给最终使用者看」的内容全部删掉。核心判据：这句话是给最终使用者（操作者）看的，还是给评审者 / 实现者看的？后者一律删。**判据按「这句话在干什么」的形态走，不按措辞白名单：复述块名 / 解释数据来历 / 讲操作后果 / 贴功能标签 / 教操作 / 交代系统怎么搭的 —— 命中形态就删，即使具体句子从没在判例里出现过。** 覆盖：原型元信息、常驻解释小字、**区块/卡片标题下的二级说明小字（panel__sub、.sub、任何标题正下方的灰字，只要在复述块名或解释数据来历/操作后果）**、页面级说明横幅、重复的块标题、草稿态与状态展示、冗余标签、装饰性 emoji / 符号、角色/系统身份描述与登录引导语（登录页「教师端 · 教学管理后台」「请使用XX账号登录」「页脚·系统署名」，「教师端登录」应精简为「登录」）、表单/操作区里的系统设计说明与关联指引（Form extra、字段旁灰字，如「此处仅做关联」「请到XX页修改」「同步生效」这类解释模块关系/去哪改的文本），以及一批默认不放的字段与交互。触发词（即使用户没说这些词，只要在动原型/页面就应触发）：原型、做原型、画原型、改原型、页面、界面、UI、前端、设计页面、新建页面、修改页面、调整页面、重做页面、页面改版、界面调整、页面精简、删掉这段文字、说明小字、解释小字、二级说明、列表副标题、卡下小字、panel__sub、标题下小字、复述块名、数据来历、说明横幅、太啰嗦、不需要状态、不要草稿、重复标题、登录页、教师端、教学管理后台、页脚文字、副标题、独立维护、仅做关联、此处仅、同步生效、关联说明、系统说明、配了才显示、不配则不显示、才会显示、则显示、设计自检、页面检查、支持检索、附件归档、来源冗余、功能特性说明、刻意页签、角色页签、分群切换、emoji、表情符号。'
 
 const CANDIDATE = {
   name: PROVIDER_NAME,
@@ -142,12 +142,15 @@ function normalizeRecordInput(input) {
     }
     if (!marks.length) continue // 没有改动的页面不进记录
     marks.sort((a, b) => a.no - b.no)
-    pages.push({
+    const pageOut = {
       name: typeof p.name === 'string' && p.name ? p.name : '未命名页面',
       before: typeof p.before === 'string' ? p.before : '',
       after: typeof p.after === 'string' ? p.after : '',
       marks,
-    })
+    }
+    if (typeof p.file === 'string' && p.file) pageOut.file = p.file
+    if (Array.isArray(p.kept)) pageOut.kept = p.kept.map(Number).filter((x) => Number.isFinite(x))
+    pages.push(pageOut)
   }
   if (!pages.length) return null
   const record = {
@@ -164,10 +167,32 @@ function mergePages(a, b) {
   const out = Array.isArray(a) ? a.slice() : []
   for (const p of (Array.isArray(b) ? b : [])) {
     const idx = out.findIndex((x) => x.name === p.name)
-    if (idx >= 0) out[idx] = p
-    else out.push(p)
+    if (idx >= 0) {
+      const prev = out[idx]
+      out[idx] = { ...p, kept: p.kept !== undefined ? p.kept : (prev.kept || []) }
+    } else out.push(p)
   }
   return out
+}
+
+function escapeHtmlText(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** 按 page.kept 把 page.after（data-rst 占位）填成当前「优化后」结果。 */
+function buildAfterResultHtml(page) {
+  const keptSet = new Set((Array.isArray(page.kept) ? page.kept : []).map(Number))
+  let html = page.after || ''
+  for (const m of (page.marks || [])) {
+    const isKept = keptSet.has(Number(m.no))
+    let inner
+    if (isKept) inner = escapeHtmlText(m.original || '')
+    else if (m.type === 'move' && m.after) inner = '<span class="mock-pill">' + escapeHtmlText(m.after) + '</span>'
+    else inner = escapeHtmlText(m.after || '')
+    const re = new RegExp('(<[a-zA-Z][^>]*\\bdata-rst="' + m.no + '"[^>]*>)([\\s\\S]*?)(</[a-zA-Z][^>]*>)')
+    html = html.replace(re, function (_, a, _c, b) { return a + inner + b })
+  }
+  return html
 }
 
 async function upsertRecord(input) {
@@ -289,7 +314,7 @@ function makeRecordTool() {
               name: { type: 'string', description: '页面名，如「课程管理」' },
               file: { type: 'string', description: '页面文件路径（可选；给了就从优化前快照取 before）' },
               before: { type: 'string', description: '优化前页面 HTML（原文）；不传时尝试用 design_trim_snapshot 的快照' },
-              after: { type: 'string', description: '优化后页面 HTML' },
+              after: { type: 'string', description: '优化后页面 HTML。每处标注的原位置要留占位 <span data-rst="N"></span>（N=标注 no；删除留空；缩短/挪动/修根因的 after 文字填占位里）' },
               marks: {
                 type: 'array',
                 description: '本页每一处被处置文字的标注。no 从 1 连续编号',
@@ -483,6 +508,38 @@ export function apply(ctx) {
       for (const p of rec.pages) markCount += p.marks.length
       return json(200, { ok: true, id: rec.id, pageCount: rec.pages.length, markCount })
     } catch (e) { return json(500, { ok: false, error: String(e?.message || e) }) }
+  })
+
+  route('/api/design-trim/saveKeep', async (request) => {
+    try {
+      const body = await readBody(request)
+      if (!body || typeof body.id !== 'string' || !Array.isArray(body.pages)) {
+        return json(400, { ok: false, error: 'id and pages required' })
+      }
+      const store = await readStore()
+      const rec = store.records.find((r) => r.id === body.id)
+      if (!rec) return json(404, { ok: false, error: 'not found' })
+      const warnings = []
+      const wrote = []
+      for (let i = 0; i < body.pages.length; i++) {
+        const ch = body.pages[i] || {}
+        let page = null
+        if (Number.isInteger(ch.index) && rec.pages[ch.index]) page = rec.pages[ch.index]
+        if (!page && typeof ch.name === 'string') page = rec.pages.find((p) => p.name === ch.name)
+        if (!page) continue
+        const valid = new Set((page.marks || []).map((m) => Number(m.no)))
+        page.kept = (Array.isArray(ch.kept) ? ch.kept : []).map(Number).filter((x) => valid.has(x)).sort((a, b) => a - b)
+        if (page.file) {
+          try {
+            const fp = page.file.startsWith('/') || /^[A-Za-z]:[\\/]/.test(page.file) ? page.file : resolve(process.cwd(), page.file)
+            await writeFile(fp, buildAfterResultHtml(page), 'utf8')
+            wrote.push(fp)
+          } catch (e) { warnings.push(String(e && e.message ? e.message : e)) }
+        }
+      }
+      await writeStore(store)
+      return json(200, { ok: true, saved: rec.id, wrote, warnings })
+    } catch (e) { return json(500, { ok: false, error: String(e && e.message || e) }) }
   })
 
   route('/api/design-trim/reset', async () => {

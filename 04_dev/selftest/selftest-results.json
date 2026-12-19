@@ -81,5 +81,41 @@
     "title": "删繁",
     "backText": "返回",
     "v02Retained": true
+  },
+  "bugfix_single_view_width": {
+    "rootCause": "data-mode before/after grid-template-columns:1fr stretched pane to full main width",
+    "fix": "single view pane width = split column width: calc((100% - 34px)/2), centered",
+    "verified": true,
+    "splitPaneWidth": 339,
+    "singlePaneWidth": 339,
+    "zoom08Split": 399.22,
+    "zoom08Single": 399.2
+  },
+  "req003": {
+    "acKeep01to53": "pass",
+    "evidence": {
+      "keep1": {
+        "changeTitle": "改动 16 处",
+        "preserved": "已保留 1 处",
+        "leftNum": "16",
+        "afterRestored": true,
+        "mkAria": "第 2 处，已保留：教师端 · 教学管理后台"
+      },
+      "save": {
+        "dockPosition": "fixed",
+        "disabledInitially": true,
+        "dirtyClass": "is-dirty",
+        "msg": "有未保存的修改",
+        "toast": "已保存"
+      },
+      "reloadPersisted": true,
+      "fileWritten": true,
+      "anchor": {
+        "gap": 10,
+        "scrollFollow": true,
+        "overlap": false
+      },
+      "all4types": true
+    }
   }
 }

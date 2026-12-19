@@ -65,6 +65,23 @@ const beforeTpl = extractTemplate(src, 'BEFORE_HTML')
 const afterTpl = extractTemplate(src, 'AFTER_HTML')
 const namesMatch = /var PAGE_NAMES = \[([^\]]+)\]/.exec(src)
 const names = namesMatch[1].split(',').map((s) => s.trim().replace(/^'|'$/g, ''))
+const demoSourceDir = join(here, '..', 'selftest', 'demo-source')
+
+function escapeHtml(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }
+function fillAfter(afterHtml, marks, keptNumbers) {
+  const kept = new Set((keptNumbers || []).map(Number))
+  let html = afterHtml
+  for (const m of marks) {
+    const isKept = kept.has(Number(m.no))
+    let inner
+    if (isKept) inner = escapeHtml(m.original || '')
+    else if (m.type === 'move' && m.after) inner = '<span class="mock-pill">' + escapeHtml(m.after) + '</span>'
+    else inner = escapeHtml(m.after || '')
+    const re = new RegExp('(<[a-zA-Z][^>]*\\bdata-rst="' + m.no + '"[^>]*>)([\\s\\S]*?)(</[a-zA-Z][^>]*>)')
+    html = html.replace(re, function (_, a, c, b) { return a + inner + b })
+  }
+  return html
+}
 
 const beforePlain = stripMarks(beforeTpl)
 const marks = parseMarks(beforeTpl)
@@ -72,6 +89,8 @@ console.log('pages', names.length, 'marks', marks.length)
 
 const pages = names.map((name) => ({
   name,
+  file: join(demoSourceDir, name + '.html'),
+  kept: [],
   before: beforePlain.split('课程管理').join(name),
   after: afterTpl.split('课程管理').join(name),
   marks,
@@ -90,9 +109,11 @@ const record2 = {
   time: Date.parse('2026-12-18T09:15:00+08:00'),
   sessionId: '',
   turn: null,
-  pages: [{ name: names[1], before: beforePlain.split('课程管理').join(names[1]), after: afterTpl.split('课程管理').join(names[1]), marks }],
+  pages: [{ name: names[1], file: join(demoSourceDir, names[1] + '.html'), kept: [], before: beforePlain.split('课程管理').join(names[1]), after: afterTpl.split('课程管理').join(names[1]), marks }],
 }
 
+await mkdir(demoSourceDir, { recursive: true })
+for (const p of pages) await writeFile(p.file, fillAfter(p.after, p.marks, []), 'utf8')
 const store = { version: 1, records: [record, record2] }
 const out = process.argv[2] || join(process.env.DSH_PROFILE_DIR || join(homedir(), '.dsh', 'profiles', process.env.DSH_PROFILE || 'desktop'), 'design-trim-store.json')
 await mkdir(dirname(out), { recursive: true })

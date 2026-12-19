@@ -107,6 +107,8 @@
   .mk.is-active{background:color-mix(in srgb,var(--mk-color,#dc2626) 24%,transparent);box-shadow:0 0 0 2px var(--mk-color,#dc2626)}
   .mk:focus-visible{outline:2px solid var(--mk-color,#dc2626)}
   .mk-del{--mk-color:var(--red)} .mk-short{--mk-color:var(--amber)} .mk-move{--mk-color:var(--blue)} .mk-fix{--mk-color:var(--purple)}
+  .mk.mk-preserved{--mk-color:#64748b;border-style:solid;background:#eef2f6}
+  .mk-kept{display:inline-block;margin-left:3px;padding:0 3px;border-radius:3px;background:#e2e8f0;color:#475569;font-size:9px;font-weight:700;line-height:13px}
   .mk-no{display:inline-block;min-width:13px;text-align:center;border-radius:8px;background:var(--mk-color,#dc2626);color:#fff;font-size:9px;font-weight:700;line-height:13px;padding:0 3px;margin-left:2px;vertical-align:1px}
 
   /* ---- changes list ---- */
@@ -124,10 +126,11 @@
   .change-no{flex:0 0 auto;display:inline-block;min-width:17px;height:17px;border-radius:9px;background:#e2e8f0;color:#334155;font-size:10px;font-weight:700;text-align:center;line-height:17px}
   .change-type{flex:0 0 auto;border-radius:3px;padding:0 4px;font-size:10.5px;line-height:17px}
   .ct-delete{background:#fee2e2;color:#991b1b} .ct-shorten{background:#fef3c7;color:#92400e} .ct-move{background:#dbeafe;color:#1e40af} .ct-fix{background:#ede9fe;color:#5b21b6}
+  .ct-kept{background:#e2e8f0;color:#475569}
   .change-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#334155}
 
   /* ---- detail popover ---- */
-  .detail-pop{position:fixed;right:24px;bottom:24px;width:360px;max-width:calc(100vw - 48px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(16,24,40,.22);padding:14px 16px 16px;z-index:50}
+  .detail-pop{position:fixed;width:360px;max-width:calc(100vw - 48px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(16,24,40,.22);padding:14px 16px 16px;z-index:50}
   .detail-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
   .detail-top strong{font-size:13px}
   .detail-close{border:0;background:transparent;font-size:18px;line-height:1;color:var(--muted);cursor:pointer;padding:0 4px}
@@ -138,6 +141,16 @@
   .detail-text{margin:0;font-size:12.5px;line-height:1.6;white-space:pre-wrap}
   .detail-reason{margin:0;font-size:12.5px;line-height:1.6}
 
+  .preserved-count{font-size:11.5px;font-weight:400;color:var(--muted);margin-left:6px}
+  .detail-actions{margin-top:12px;padding-top:10px;border-top:1px solid var(--line-soft)}
+  .keep-btn{border:1px solid var(--brand);background:#fff;color:var(--brand);border-radius:6px;padding:5px 10px;font-size:12.5px;cursor:pointer}
+  .keep-btn:hover{background:#eef4ff}
+  .save-dock{position:fixed;right:24px;bottom:24px;z-index:70;display:flex;align-items:center;gap:10px}
+  .save-msg{font-size:12px;color:var(--muted);background:rgba(255,255,255,.92);padding:4px 8px;border-radius:5px}
+  .save-msg:empty{display:none}
+  .save-fab{border:0;border-radius:999px;padding:11px 18px;font-size:13px;font-weight:700;background:#cbd5e1;color:#475569;box-shadow:0 4px 14px rgba(16,24,40,.16);cursor:not-allowed;transition:background .15s,box-shadow .15s,transform .15s}
+  .save-fab.is-dirty{background:var(--brand);color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(47,111,237,.4);transform:translateY(-1px)}
+  [data-rst]:empty{display:none}
   .empty-note{padding:60px 20px;text-align:center;color:var(--muted)}
   .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:#111827;color:#fff;font-size:12px;padding:6px 12px;border-radius:6px;z-index:120;opacity:0;transition:opacity .15s;pointer-events:none}
   .toast.show{opacity:1}
@@ -202,11 +215,12 @@
 
       <section class="changes" aria-label="改动清单">
         <div class="changes-head">
-          <h2>改动 <span id="changeCount">0</span> 处</h2>
+          <h2>改动 <span id="changeCount">0</span> 处 <span class="preserved-count" id="preservedCount" hidden></span></h2>
           <div class="chips" id="filters"></div>
         </div>
         <ol class="change-list" id="changeList"></ol>
       </section>
+
     </main>
   </div>
 </div>
@@ -219,15 +233,20 @@
   <div class="detail-label">原因</div>
   <p class="detail-reason" id="detailReason"></p>
   <div id="detailAfterWrap" hidden><div class="detail-label">改后</div><p class="detail-text" id="detailAfter"></p></div>
+  <div class="detail-actions">
+    <button class="keep-btn" id="keepBtn" type="button">保留原文</button>
+  </div>
 </aside>
+
+<div class="save-dock" id="saveDock"><span class="save-msg" id="saveMsg"></span><button class="save-fab" id="saveBtn" type="button" disabled>保存修改</button></div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
   var PAGE_NAMES = ['课程管理','学员管理','试题库','培训计划','讲师管理','班级管理','考试安排','成绩管理','证书管理','学习记录','资源中心','公告通知','数据看板','系统设置','操作日志','用户管理','权限管理','部门管理','岗位管理','课程分类','题库分类','学习任务','作业管理','考试记录','问卷管理','消息模板','素材库','回收站'];
-  var TYPE_LABEL = {delete:'删除', shorten:'缩短', move:'挪动', fix:'修根因'};
-  var TYPE_CLASS = {delete:'ct-delete', shorten:'ct-shorten', move:'ct-move', fix:'ct-fix'};
+  var TYPE_LABEL = {delete:'删除', shorten:'缩短', move:'挪动', fix:'修根因', kept:'已保留'};
+  var TYPE_CLASS = {delete:'ct-delete', shorten:'ct-shorten', move:'ct-move', fix:'ct-fix', kept:'ct-kept'};
   var TYPE_MK = {delete:'mk-del', shorten:'mk-short', move:'mk-move', fix:'mk-fix'};
 
   var BEFORE_HTML = `
@@ -307,15 +326,17 @@
 
   var AFTER_HTML = `
   <div class="mock">
-    <div class="mock-top"><span class="mock-logo">培训资源管理</span><span class="mock-user">王老师</span></div>
-    <div class="mock-titlebar"><div><div class="mock-title">课程管理</div></div><span class="mock-btn">新建课程</span></div>
+    <div class="mock-top"><span class="mock-logo">培训资源管理</span><span class="mock-user"><span data-rst="2"></span> 王老师</span></div>
+    <div class="mock-titlebar"><div><div class="mock-title">课程管理</div><div class="mock-meta" data-rst="1"></div></div><span class="mock-btn">新建课程</span></div>
+    <div data-rst="3"></div>
+    <div class="mock-banner" data-rst="4"></div>
     <div class="mock-block">
-      <div class="mock-blockhead"><span class="mock-htitle">课程列表</span><span style="font-size:10.5px;color:#51617a">按培训方向 / 证书状态筛选</span><span style="font-size:10.5px;color:#51617a">数据更新：每日 02:00</span></div>
+      <div class="mock-blockhead"><span class="mock-htitle">课程列表</span><span style="font-size:10.5px;color:#51617a" data-rst="5"></span><span style="font-size:10.5px;color:#51617a" data-rst="11"></span></div>
       <table class="mock-table">
-        <thead><tr><th>课程</th><th>分类</th><th>学员数</th></tr></thead>
+        <thead><tr><th>课程</th><th>分类</th><th>学员数</th><th data-rst="6"></th><th data-rst="7"></th><th data-rst="8"></th><th data-rst="9"></th></tr></thead>
         <tbody>
           <tr><td>康复评定基础</td><td><span class="mock-pill">指南</span></td><td>128</td></tr>
-          <tr><td>运动处方实操</td><td><span class="mock-pill">共识</span></td><td>64</td></tr>
+          <tr><td>运动处方实操 <span data-rst="10"></span></td><td><span class="mock-pill">共识</span></td><td>64</td></tr>
           <tr><td>吞咽障碍筛查</td><td><span class="mock-pill">指南</span></td><td>97</td></tr>
         </tbody>
       </table>
@@ -326,23 +347,28 @@
     </div>
     <div class="mock-block">
       <div class="mock-blockhead"><span class="mock-htitle">推荐资源</span></div>
-      <div><strong>康复评定基础</strong> <span class="mock-pill">指南</span></div>
-      <div><strong>运动处方实操</strong></div>
-      <div><strong>吞咽障碍筛查</strong> <span class="mock-pill">指南</span></div>
+      <div><strong>康复评定基础</strong> <span data-rst="12"></span></div>
+      <div><strong>运动处方实操</strong> <span data-rst="13"></span></div>
+      <div><strong>吞咽障碍筛查</strong> <span data-rst="14"></span></div>
     </div>
     <div class="mock-block">
       <div class="mock-htitle" style="margin-bottom:4px">新建课程</div>
       <div class="mock-formrow"><span>课程编号</span><span class="mock-input"></span></div>
       <div class="mock-formrow"><span>科普分类</span><span class="mock-input"></span></div>
+      <div class="mock-extra" data-rst="15"></div>
       <div class="mock-formrow"><span>备注（选填）</span><span class="mock-input"></span></div>
       <div class="mock-alert">保存失败：网络异常，请稍后重试。</div>
       <div class="mock-formrow"><span class="mock-btn">保存</span><span class="mock-btn">删除课程</span></div>
       <div class="mock-danger">删除后不可恢复，请谨慎操作。</div>
     </div>
+    <div class="mock-tail" data-rst="16"></div>
+    <div class="mock-foot" data-rst="17"></div>
   </div>`;
 
   var pages = PAGE_NAMES.map(function (n) { return { name: n }; });
-  var state = { index: 0, filter: 'all', activeNo: null };
+  var state = { index: 0, filter: 'all', activeNo: null, anchorEl: null };
+  var kept = {};
+  var savedSnapshot = '{}';
 
   var pageList = document.getElementById('pageList');
   var beforeScreen = document.getElementById('beforeScreen');
@@ -374,6 +400,24 @@
 
   backBtn.addEventListener('click', function () { showToast('已返回对话'); });
 
+  function pageKept(i) { if (!kept[i]) kept[i] = {}; return kept[i]; }
+  function isKept(no) { return !!(kept[state.index] && kept[state.index][no]); }
+  function isDirty() { return JSON.stringify(kept) !== savedSnapshot; }
+  function updateSaveBar() {
+    var b = document.getElementById('saveBtn'), m = document.getElementById('saveMsg');
+    if (!b) return;
+    var d = isDirty();
+    b.disabled = !d;
+    b.classList.toggle('is-dirty', d);
+    m.textContent = d ? '有未保存的修改' : '';
+  }
+  function toggleKept(no) {
+    var pi = state.index;
+    if (!kept[pi]) kept[pi] = {};
+    var kp = kept[pi];
+    if (kp[no]) { delete kp[no]; if (Object.keys(kp).length === 0) delete kept[pi]; } else kp[no] = true;
+  }
+
   // page list
   pageList.innerHTML = pages.map(function (p, i) {
     return '<button class="page-item" role="option" data-i="' + i + '" aria-selected="false"><span class="pi-name">' + p.name + '</span><span class="pi-num">17</span></button>';
@@ -389,6 +433,7 @@
   function selectPage(i) {
     state.index = i;
     state.activeNo = null;
+    state.anchorEl = null;
     var btns = pageList.querySelectorAll('.page-item');
     for (var j = 0; j < btns.length; j++) { btns[j].classList.toggle('is-active', j === i); btns[j].setAttribute('aria-selected', j === i ? 'true' : 'false'); }
     document.getElementById('pageTitle').textContent = pages[i].name;
@@ -399,6 +444,7 @@
     bindMarks();
     buildFilters();
     renderChangeList();
+    applyKeptState();
     setDetail(null);
     document.getElementById('beforeScroll').scrollTop = 0;
   }
@@ -406,10 +452,38 @@
   function marks() { return Array.prototype.slice.call(beforeScreen.querySelectorAll('.mk')); }
   function getMark(no) { return beforeScreen.querySelector('.mk[data-no="' + no + '"]'); }
 
+  function applyKeptState() {
+    var all = marks();
+    all.forEach(function (m) {
+      var no = m.getAttribute('data-no');
+      var k = isKept(no);
+      m.classList.toggle('mk-preserved', k);
+      m.setAttribute('aria-label', '第 ' + no + ' 处，' + (k ? '已保留' : TYPE_LABEL[m.getAttribute('data-type')]) + '：' + (m.getAttribute('data-original') || ''));
+      var tag = m.querySelector('.mk-kept');
+      if (k && !tag) { tag = document.createElement('span'); tag.className = 'mk-kept'; tag.textContent = '已保留'; m.appendChild(tag); }
+      if (!k && tag) tag.remove();
+      var el = afterScreen.querySelector('[data-rst="' + no + '"]');
+      if (el) {
+        el.textContent = k ? (m.getAttribute('data-original') || '') : (m.getAttribute('data-after') || '');
+        el.classList.toggle('mock-pill', !k && m.getAttribute('data-type') === 'move');
+      }
+    });
+    var total = all.length;
+    var kc = all.filter(function (m) { return isKept(m.getAttribute('data-no')); }).length;
+    document.getElementById('changeCount').textContent = total - kc;
+    var pc = document.getElementById('preservedCount');
+    pc.textContent = '已保留 ' + kc + ' 处';
+    pc.hidden = kc === 0;
+    document.getElementById('beforeCount').textContent = total + ' 处';
+    var pn = document.querySelector('#pageList .page-item[data-i="' + state.index + '"] .pi-num');
+    if (pn) pn.textContent = total - kc;
+    updateSaveBar();
+  }
+
   function bindMarks() {
     marks().forEach(function (m) {
-      m.addEventListener('click', function () { selectMark(m.getAttribute('data-no'), true); });
-      m.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectMark(m.getAttribute('data-no'), true); } });
+      m.addEventListener('click', function () { selectMark(m.getAttribute('data-no'), true, m); });
+      m.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectMark(m.getAttribute('data-no'), true, m); } });
       m.addEventListener('mouseenter', function () { showTip(m); });
       m.addEventListener('mouseleave', hideTip);
     });
@@ -421,7 +495,7 @@
     var orig = m.getAttribute('data-original') || '';
     tip = document.createElement('div');
     tip.className = 'mk-tip';
-    tip.textContent = m.getAttribute('data-no') + ' · ' + TYPE_LABEL[t] + ' · ' + orig.length + ' 字';
+    tip.textContent = m.getAttribute('data-no') + ' · ' + TYPE_LABEL[t] + ' · ' + orig.length + ' 字' + (isKept(m.getAttribute('data-no')) ? ' · 已保留' : '');
     tip.style.cssText = 'position:fixed;z-index:99;background:#111827;color:#fff;font-size:11px;padding:3px 7px;border-radius:4px;pointer-events:none;max-width:360px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
     document.body.appendChild(tip);
     var r = m.getBoundingClientRect();
@@ -430,8 +504,9 @@
   }
   function hideTip() { if (tip) { tip.remove(); tip = null; } }
 
-  function selectMark(no, open) {
+  function selectMark(no, open, anchor) {
     state.activeNo = String(no);
+    state.anchorEl = anchor || getMark(no);
     marks().forEach(function (m) { m.classList.toggle('is-active', m.getAttribute('data-no') === String(no)); });
     var rows = changeList.querySelectorAll('.change-row');
     for (var i = 0; i < rows.length; i++) rows[i].classList.toggle('is-active', rows[i].getAttribute('data-no') === String(no));
@@ -440,36 +515,67 @@
     if (open) setDetail(m);
   }
 
+  function positionDetail(anchor) {
+    if (!anchor) return;
+    var r = anchor.getBoundingClientRect();
+    var dw = detail.offsetWidth, dh = detail.offsetHeight;
+    var gap = 10;
+    var left = r.right + gap;
+    if (left + dw > window.innerWidth - 8) left = r.left - dw - gap;
+    if (left < 8) left = 8;
+    var top = r.top;
+    if (top + dh > window.innerHeight - 8) top = window.innerHeight - dh - 8;
+    if (top < 8) top = 8;
+    detail.style.left = left + 'px';
+    detail.style.top = top + 'px';
+  }
+
+  window.addEventListener('scroll', function () { if (!detail.hidden && state.anchorEl) positionDetail(state.anchorEl); }, true);
+  window.addEventListener('resize', function () { if (!detail.hidden && state.anchorEl) positionDetail(state.anchorEl); });
+
   function setDetail(m) {
     if (!m) { detail.hidden = true; return; }
     var t = m.getAttribute('data-type');
+    var k = isKept(m.getAttribute('data-no'));
     detail.hidden = false;
     document.getElementById('detailNo').textContent = m.getAttribute('data-no');
-    document.getElementById('detailType').textContent = TYPE_LABEL[t];
+    document.getElementById('detailType').textContent = k ? '已保留' : TYPE_LABEL[t];
     document.getElementById('detailText').textContent = m.getAttribute('data-original') || '';
     document.getElementById('detailReason').textContent = m.getAttribute('data-reason') || '';
     var aw = document.getElementById('detailAfterWrap');
     var av = m.getAttribute('data-after');
-    if (av) { aw.hidden = false; document.getElementById('detailAfter').textContent = av; } else { aw.hidden = true; }
-    var color = {delete: '#dc2626', shorten: '#c26a08', move: '#2563eb', fix: '#7c3aed'}[t];
+    if (av && !k) { aw.hidden = false; document.getElementById('detailAfter').textContent = av; } else { aw.hidden = true; }
+    var color = k ? '#64748b' : {delete: '#dc2626', shorten: '#c26a08', move: '#2563eb', fix: '#7c3aed'}[t];
     document.getElementById('detailNo').style.background = color;
+    document.getElementById('keepBtn').textContent = k ? '取消保留' : '保留原文';
+    positionDetail(state.anchorEl || m);
   }
   detailClose.addEventListener('click', function () { setDetail(null); });
+  document.getElementById('keepBtn').addEventListener('click', function () {
+    if (state.activeNo == null) return;
+    var no = String(state.activeNo);
+    toggleKept(no);
+    buildFilters();
+    renderChangeList();
+    applyKeptState();
+    setDetail(getMark(no));
+  });
 
   function buildFilters() {
     var all = marks();
-    var counts = {all: all.length, delete:0, shorten:0, move:0, fix:0};
-    all.forEach(function (m) { counts[m.getAttribute('data-type')]++; });
-    var order = ['all','delete','shorten','move','fix'];
-    var labels = {all:'全部', delete:'删除', shorten:'缩短', move:'挪动', fix:'修根因'};
+    var counts = {all: all.length, delete:0, shorten:0, move:0, fix:0, kept:0};
+    all.forEach(function (m) {
+      if (isKept(m.getAttribute('data-no'))) counts.kept++;
+      else counts[m.getAttribute('data-type')]++;
+    });
+    var order = ['all','delete','shorten','move','fix','kept'];
+    var labels = {all:'全部', delete:'删除', shorten:'缩短', move:'挪动', fix:'修根因', kept:'已保留'};
     filters.innerHTML = order.filter(function (k) { return counts[k] > 0; }).map(function (k) {
       return '<button class="chip' + (state.filter === k ? ' is-active' : '') + '" data-filter="' + k + '">' + labels[k] + ' ' + counts[k] + '</button>';
     }).join('');
     filters.querySelectorAll('.chip').forEach(function (c) {
       c.addEventListener('click', function () { state.filter = c.getAttribute('data-filter'); buildFilters(); renderChangeList(); });
     });
-    document.getElementById('changeCount').textContent = all.length;
-    document.getElementById('beforeCount').textContent = all.length + ' 处';
     document.getElementById('summaryMarks').textContent = all.length * pages.length;
     document.getElementById('summaryPages').textContent = pages.length;
     document.getElementById('pagesCount').textContent = pages.length;
@@ -477,8 +583,12 @@
 
   function renderChangeList() {
     var all = marks();
-    changeList.innerHTML = all.filter(function (m) { return state.filter === 'all' || m.getAttribute('data-type') === state.filter; }).map(function (m) {
-      var t = m.getAttribute('data-type');
+    changeList.innerHTML = all.filter(function (m) {
+      if (state.filter === 'all') return true;
+      if (state.filter === 'kept') return isKept(m.getAttribute('data-no'));
+      return !isKept(m.getAttribute('data-no')) && m.getAttribute('data-type') === state.filter;
+    }).map(function (m) {
+      var t = isKept(m.getAttribute('data-no')) ? 'kept' : m.getAttribute('data-type');
       return '<li><button class="change-row' + (state.activeNo === m.getAttribute('data-no') ? ' is-active' : '') + '" data-no="' + m.getAttribute('data-no') + '">' +
         '<span class="change-no">' + m.getAttribute('data-no') + '</span>' +
         '<span class="change-type ' + TYPE_CLASS[t] + '">' + TYPE_LABEL[t] + '</span>' +
@@ -494,6 +604,13 @@
       compare.setAttribute('data-mode', b.getAttribute('data-mode'));
       document.querySelectorAll('.seg-btn').forEach(function (x) { x.classList.toggle('is-active', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
     });
+  });
+
+  document.getElementById('saveBtn').addEventListener('click', function () {
+    if (!isDirty()) return;
+    savedSnapshot = JSON.stringify(kept);
+    updateSaveBar();
+    showToast('已保存');
   });
 
   selectPage(0);

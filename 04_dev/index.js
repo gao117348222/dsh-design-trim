@@ -175,6 +175,47 @@ function mergePages(a, b) {
   return out
 }
 
+function isPlaceholderOnlyAfter(html) {
+  const s = String(html || '')
+  if (!s) return true
+  if (!s.includes('data-rst')) return false
+  const stripped = s.replace(/<span[^>]*data-rst="\d+"[^>]*>\s*<\/span>/g, '').replace(/\s/g, '')
+  return stripped.length === 0
+}
+
+/** 记录里 after 只剩 data-rst 占位（agent 没给整页 HTML）时：从 page.file 当前内容补回整页 after。 */
+async function workspacePathForSession(sessionId) {
+  try {
+    const p = join(process.env.DSH_HOME || join(homedir(), '.dsh'), 'storages', 'workspace.json')
+    const j = JSON.parse(await readFile(p, 'utf8'))
+    const ws = (j.tables && j.tables.workspaces) || j.workspaces || {}
+    for (const v of Object.values(ws)) {
+      if (Array.isArray(v.sessionIds) && v.sessionIds.includes(sessionId)) return v.path || ''
+    }
+  } catch (e) {}
+  return ''
+}
+
+async function repairRecordAfter(rec) {
+  if (!rec || !Array.isArray(rec.pages)) return false
+  let changed = false
+  let root = ''
+  for (const page of rec.pages) {
+    if (!isPlaceholderOnlyAfter(page.after)) continue
+    if (!page.file) continue
+    if (/^([A-Za-z]:[\\/]|\/)/.test(page.file)) root = ''
+    else if (!root) root = await workspacePathForSession(rec.sessionId)
+    const fp = /^([A-Za-z]:[\\/]|\/)/.test(page.file) ? page.file : join(root, page.file)
+    try {
+      const st = await stat(fp)
+      if (!st.isFile() || st.size < 500) continue
+      const text = await readFile(fp, 'utf8')
+      if (text.length > String(page.after || '').length * 3) { page.after = text; changed = true }
+    } catch (e) {}
+  }
+  return changed
+}
+
 function escapeHtmlText(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
@@ -198,6 +239,7 @@ function buildAfterResultHtml(page) {
 async function upsertRecord(input) {
   const rec = normalizeRecordInput(input)
   if (!rec) return null
+  try { await repairRecordAfter(rec) } catch (e) {}
   const store = await readStore()
   if (rec.sessionId && rec.turn != null) {
     const idx = store.records.findIndex((r) => r.sessionId === rec.sessionId && r.turn === rec.turn)
@@ -314,7 +356,7 @@ function makeRecordTool() {
               name: { type: 'string', description: '页面名，如「课程管理」' },
               file: { type: 'string', description: '页面文件路径（可选；给了就从优化前快照取 before）' },
               before: { type: 'string', description: '优化前页面 HTML（原文）；不传时尝试用 design_trim_snapshot 的快照' },
-              after: { type: 'string', description: '优化后页面 HTML。每处标注的原位置要留占位 <span data-rst="N"></span>（N=标注 no；删除留空；缩短/挪动/修根因的 after 文字填占位里）' },
+              after: { type: 'string', description: '优化后的整页 HTML（与 before 一样是一份完整页面，不要只写占位）。每处标注的原位置用 <span data-rst="N"></span> 占位（N=标注 no；删除留空；缩短/挪动/修根因的 after 文字填占位里）' },
               marks: {
                 type: 'array',
                 description: '本页每一处被处置文字的标注。no 从 1 连续编号',
@@ -480,6 +522,7 @@ export function apply(ctx) {
       const store = await readStore()
       const rec = store.records.find((r) => r.id === body.id)
       if (!rec) return json(404, { ok: false, error: 'not found' })
+      try { if (await repairRecordAfter(rec)) await writeStore(store) } catch (e) {}
       return json(200, { ok: true, record: rec })
     } catch (e) { return json(500, { ok: false, error: String(e?.message || e) }) }
   })

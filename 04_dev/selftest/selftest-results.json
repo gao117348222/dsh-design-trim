@@ -129,5 +129,24 @@
       "bodyFontUnchanged": true
     },
     "version": "0.2.5"
+  },
+  "bugfix_product_record_preview": {
+    "record": "dtr-mxwx2b9e-8d37b98b",
+    "rootCauses": [
+      "after placeholder-only",
+      "script does not run under innerHTML",
+      "script marks not visible"
+    ],
+    "fixes": [
+      "skill/tool after wording 整页",
+      "repairRecordAfter from page.file on get",
+      "DocFrame iframe srcDoc for full document",
+      "codeMarks 源码改动 block"
+    ],
+    "verified": true,
+    "afterLen": 102778,
+    "iframes": 2,
+    "codeBlocks": 2,
+    "version": "0.2.6"
   }
 }

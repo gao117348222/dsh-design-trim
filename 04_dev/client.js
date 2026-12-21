@@ -92,7 +92,7 @@ window.__ModuleLoader__.load({
      * 把「优化前」HTML 里的原文原位包成高亮标注。
      * 只改 DOM 结构（包 span），不改原文文本；找不到原文的标注跳过。
      */
-    function annotateHtml(html, marks, keptMap) {
+    function annotateHtml(html, marks, keptMap, forFrame) {
       if (!html) return ''
       if (!marks || !marks.length) return html
       const host = document.createElement('div')
@@ -142,8 +142,43 @@ window.__ModuleLoader__.load({
           span.appendChild(tag)
         }
       }
-      scopeOriginalStyles(host)
+      if (!forFrame) scopeOriginalStyles(host)
       return host.innerHTML
+    }
+
+    /** 整页 HTML（含 <html>/<head>/<style>/<script>）：用 DOMParser 保留文档结构；iframe 渲染用。 */
+    function annotateFullHtml(html, marks, keptMap) {
+      const doc = new DOMParser().parseFromString(html || '', 'text/html')
+      doc.body.innerHTML = annotateHtml(doc.body.innerHTML, marks, keptMap, true)
+      return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML
+    }
+
+    /** 整页 HTML 用 iframe srcdoc 渲染（脚本能执行，样式/交互真实）。 */
+    function DocFrame(props) {
+      const ref = useRef(null)
+      useEffect(function () {
+        const f = ref.current
+        if (!f) return
+        const onLoad = function () {
+          try {
+            const d = f.contentDocument
+            d.addEventListener('click', function (e) {
+              const el = e.target && e.target.closest ? e.target.closest('[data-mk-no]') : null
+              if (el && props.onMarkClick) props.onMarkClick(Number(el.getAttribute('data-mk-no')))
+            })
+            d.addEventListener('keydown', function (e) {
+              if (e.key === 'Enter' || e.key === ' ') {
+                const el = e.target && e.target.closest ? e.target.closest('[data-mk-no]') : null
+                if (el) { e.preventDefault(); if (props.onMarkClick) props.onMarkClick(Number(el.getAttribute('data-mk-no'))) }
+              }
+            })
+          } catch (err) {}
+        }
+        f.addEventListener('load', onLoad)
+        if (f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body) onLoad()
+        return function () { f.removeEventListener('load', onLoad) }
+      }, [props.html])
+      return h('iframe', { ref: ref, className: 'dtp-frame', title: '页面预览', srcDoc: props.html })
     }
 
     /** 把「优化后」HTML 中的 data-rst 占位按 kept 填回原文（或改后文字）。 */
@@ -238,10 +273,9 @@ window.__ModuleLoader__.load({
 
       // 锚定在被点标注旁边：在控件右侧，放不下翻左侧；不超出视口；不压住保存按钮
       const place = function () {
-        if (!m || !boxRef.current || !props.getAnchor) return
-        const a = props.getAnchor()
-        if (!a) return
-        const r = a.getBoundingClientRect()
+        if (!m || !boxRef.current || !props.getAnchorRect) return
+        const r = props.getAnchorRect()
+        if (!r) return
         const bw = boxRef.current.offsetWidth || 360
         const bh = boxRef.current.offsetHeight || 300
         const gap = 10
@@ -371,6 +405,15 @@ window.__ModuleLoader__.load({
         return fillAfterHtml(page, keptForPage)
       }, [page, keptMap, pageIdx])
 
+      const isFullDoc = !!(page && /<html[\s>]/i.test(page.before || ''))
+      const annotatedFullHtml = useMemo(function () {
+        if (!page || !isFullDoc) return ''
+        return annotateFullHtml(page.before || '', page.marks || [], keptForPage)
+      }, [page, keptMap, pageIdx])
+
+      const visibleNos = new Set((String(isFullDoc ? annotatedFullHtml : annotatedHtml).match(/data-mk-no="\d+"/g) || []).map(function (s) { return s.replace(/[^0-9]/g, '') }))
+      const codeMarks = page ? page.marks.filter(function (m) { return !visibleNos.has(String(m.no)) }) : []
+
       const counts = useMemo(function () {
         const c = { all: page ? page.marks.length : 0 }
         TYPE_KEYS.forEach(function (t) { c[t] = 0 })
@@ -487,7 +530,26 @@ window.__ModuleLoader__.load({
       })
       const detailMark = detailNo != null ? page.marks.find(function (m) { return m.no === detailNo }) : null
       const getDetailAnchor = function () {
-        return beforeRef.current ? beforeRef.current.querySelector('[data-mk-no="' + detailNo + '"]') : null
+        if (detailNo == null) return null
+        if (isFullDoc && beforeRef.current) {
+          const f = beforeRef.current.querySelector('iframe.dtp-frame')
+          try {
+            if (f && f.contentDocument) {
+              const fe = f.contentDocument.querySelector('[data-mk-no="' + detailNo + '"]')
+              if (fe) {
+                const fr = f.getBoundingClientRect(); const r = fe.getBoundingClientRect()
+                return { left: fr.left + r.left, right: fr.left + r.right, top: fr.top + r.top, bottom: fr.top + r.bottom }
+              }
+            }
+          } catch (e) {}
+        }
+        const el = beforeRef.current && beforeRef.current.querySelector('[data-mk-no="' + detailNo + '"]')
+        if (el) return el.getBoundingClientRect()
+        if (mainRef.current) {
+          const ce = mainRef.current.querySelector('.dtp-code-block[data-code-no="' + detailNo + '"]')
+          if (ce) return ce.getBoundingClientRect()
+        }
+        return null
       }
 
       const onBeforeClick = function (e) {
@@ -585,14 +647,35 @@ window.__ModuleLoader__.load({
                   className: 'dtp-pane-scroll', ref: beforeRef,
                   onClick: onBeforeClick, onKeyDown: onBeforeKeyDown,
                   onMouseOver: onBeforeMouseOver, onMouseOut: onBeforeMouseOut,
-                }, h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: annotatedHtml } })))
+                }, isFullDoc
+                  ? h(DocFrame, { html: annotatedFullHtml, onMarkClick: function (no) { activateMark(no) } })
+                  : h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: annotatedHtml } })))
                 : null,
               view === 'split' ? h('div', { className: 'dtp-compare-divider', role: 'separator', 'aria-orientation': 'vertical' }) : null,
               view !== 'before' ? h('section', { className: 'dtp-pane dtp-pane-after', 'aria-label': '优化后' },
                 h('div', { className: 'dtp-pane-head' }, h('span', null, '优化后')),
                 h('div', { className: 'dtp-pane-scroll' },
-                  h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: afterHtml } })))
+                  isFullDoc ? h(DocFrame, { html: afterHtml })
+                    : h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: afterHtml } })))
                 : null),
+
+            codeMarks.length ? h('section', { className: 'dtp-code-changes', 'aria-label': '源码改动' },
+              h('h2', { className: 'dtp-code-title' }, '源码改动 ' + codeMarks.length + ' 处'),
+              codeMarks.map(function (m) {
+                return h('div', {
+                  key: m.no, className: 'dtp-code-block', 'data-code-no': String(m.no),
+                  role: 'button', tabIndex: 0, 'aria-label': '第 ' + m.no + ' 处，' + (TYPE_LABEL[m.type] || m.type) + '：源码',
+                  onClick: function () { activateMark(m.no) },
+                  onKeyDown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activateMark(m.no) } },
+                },
+                  h('div', { className: 'dtp-code-top' },
+                    h('span', { className: 'dtp-change-no' }, String(m.no)),
+                    h('span', { className: 'dtp-change-type dtp-ct-' + m.type }, TYPE_LABEL[m.type] || m.type),
+                    h('span', { className: 'dtp-code-tag' }, '源码')),
+                  h('pre', { className: 'dtp-code-orig' }, m.original || ''),
+                  m.after ? h('pre', { className: 'dtp-code-after' }, '改后：' + m.after) : null,
+                  h('div', { className: 'dtp-code-reason' }, m.reason || ''))
+              })) : null,
 
             h('section', { className: 'dtp-changes', 'aria-label': '改动清单' },
               h('div', { className: 'dtp-changes-head' },
@@ -627,7 +710,7 @@ window.__ModuleLoader__.load({
           kept: !!keptForPage[String(detailMark.no)],
           onClose: function () { setDetailNo(null) },
           onToggleKeep: function () { toggleKeep(detailMark.no) },
-          getAnchor: getDetailAnchor,
+          getAnchorRect: getDetailAnchor,
         }) : null,
         hover ? h('div', { className: 'dtp-tip', style: { left: hover.left + 'px', top: hover.top + 'px' } }, hover.text) : null,
         h('div', { className: 'dtp-save-dock' },
@@ -739,6 +822,15 @@ window.__ModuleLoader__.load({
 .dtp-pane-scroll{padding:12px 12px 16px;max-height:60vh;overflow:auto}
 .dtp-pane-html{font-size:12px;line-height:1.6}
 .dtp-pane-html [data-rst]:empty{display:none}
+.dtp-frame{width:100%;height:60vh;border:0;display:block;background:#fff}
+.dtp-code-changes{margin-top:12px;background:var(--dsw-alias-bg-layer-1,#fff);border:1px solid var(--dsw-alias-border-l1,#d9e1ec);border-radius:10px;padding:10px 14px}
+.dtp-code-title{margin:0 0 8px;font-size:13px;font-weight:700}
+.dtp-code-block{padding:8px 10px;border:1.5px dashed var(--dsw-alias-state-error-primary,#dc2626);border-radius:8px;margin:6px 0;cursor:pointer;background:color-mix(in srgb,var(--dsw-alias-state-error-primary,#dc2626) 5%,transparent)}
+.dtp-code-top{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.dtp-code-tag{font-size:10.5px;color:var(--dsw-alias-label-secondary,#5b6b82)}
+.dtp-code-orig{margin:0;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.dtp-code-after{margin:4px 0 0;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--dsw-alias-label-secondary,#475569)}
+.dtp-code-reason{margin-top:4px;font-size:11px;color:var(--dsw-alias-label-secondary,#5b6b82)}
 
 /* ---- 被优化页面的原始内容（原型 HTML 的 .mock 系列） ---- */
 .dtp-pane-html .mock{font-size:12px;line-height:1.6}

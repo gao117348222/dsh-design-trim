@@ -15,7 +15,7 @@ AI 生成的页面原型常堆满「给评审看、给实现看」的内容：�
 
 ## 要求
 
-- DSH：`^0.3.0-rc.1`
+- DSH：`^0.4.0-rc.1`
 - 依赖（peerDependencies）：`@deepseek-ai/dsh-skill`、`@deepseek-ai/dsh-commands`、`@deepseek-ai/dsh-llm`、`@deepseek-ai/cordis`
 
 ## 安装

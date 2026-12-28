@@ -1,7 +1,7 @@
 {
   "name": "dsh-design-trim",
   "description": "删繁：把页面里只给评审者、实现者看的说明文字删掉，只留最终使用者要看的文案。提供 design-trim 技能、/design-trim 命令与优化对比页。",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -26,7 +26,7 @@
     "assets"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.1"
+    "dsh": "^0.4.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -43,10 +43,10 @@
     }
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-skill": "^0.3.0-rc.1",
-    "@deepseek-ai/dsh-commands": "^0.3.0-rc.1",
-    "@deepseek-ai/dsh-llm": "^0.3.0-rc.1",
-    "@deepseek-ai/cordis": "~4.1.0"
+    "@deepseek-ai/dsh-skill": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-commands": "^0.4.0-rc.1",
+    "@deepseek-ai/dsh-llm": "^0.4.0-rc.1",
+    "@deepseek-ai/cordis": "~4.3.0"
   },
   "license": "MIT",
   "author": "gao117348222",

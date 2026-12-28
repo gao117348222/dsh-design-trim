@@ -148,5 +148,22 @@
     "iframes": 2,
     "codeBlocks": 2,
     "version": "0.2.6"
+  },
+  "dsh_compat_0_4_0_rc_1": {
+    "runtime": "0.4.0-rc.1",
+    "rootCause": "engines.dsh ^0.3.0-rc.1 -> incompatible-version (rows: [])",
+    "changes": {
+      "version": "0.2.7",
+      "enginesDsh": "^0.4.0-rc.1",
+      "peerDeps": "^0.4.0-rc.1 / cordis ~4.3.0",
+      "codeChanged": false
+    },
+    "checks": {
+      "nodeCheckIndex": true,
+      "nodeCheckClient": true,
+      "jsonValid": true,
+      "npmPackFiles": 14,
+      "semverSatisfies": true
+    }
   }
 }

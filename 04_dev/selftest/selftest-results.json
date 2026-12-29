@@ -165,5 +165,31 @@
       "npmPackFiles": 14,
       "semverSatisfies": true
     }
+  },
+  "bugfix_full_doc_before_script": {
+    "date": "2026-12-29",
+    "record": "dtr-my8dkidf-9878bf30",
+    "rootCause": "annotateFullHtml delegated body to annotateHtml(true), which removed <script> from the full document before annotate; full page scripts never ran, so before stayed an empty board without generated cases/styles",
+    "fix": [
+      "DocFrame renders full-document before via iframe srcDoc untouched; annotates root in iframe after page script ran",
+      "annotateRoot uses iframe document TreeWalker + Range; injectFrameMarkStyles injects minimal mark CSS",
+      "onAnnotated reports visible mark numbers; syncFrameMarks updates kept state without recreating iframe",
+      "non-full-document HTML still uses annotateHtml + scopeOriginalStyles"
+    ],
+    "verified": true,
+    "evidence": {
+      "beforeScriptRanInJsdom": true,
+      "boardChildren": 7,
+      "cases": 6,
+      "runtimeMarks": 3,
+      "annotatedNos": [2, 3, 4],
+      "codeOnlyNos": [1, 5],
+      "iframeEarlyUrl": "about:blank",
+      "iframeLoadUrl": "about:srcdoc",
+      "injectedMarkStyle": true,
+      "screenshot": "04_dev/selftest/shot-12周抗阻-整页预览-修复后.png",
+      "nodeCheckClient": true
+    },
+    "version": "0.2.8"
   }
 }

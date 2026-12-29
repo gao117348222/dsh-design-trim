@@ -88,27 +88,44 @@ window.__ModuleLoader__.load({
       })
     }
 
-    /**
-     * 把「优化前」HTML 里的原文原位包成高亮标注。
-     * 只改 DOM 结构（包 span），不改原文文本；找不到原文的标注跳过。
-     */
-    function annotateHtml(html, marks, keptMap, forFrame) {
-      if (!html) return ''
-      if (!marks || !marks.length) return html
-      const host = document.createElement('div')
-      host.innerHTML = html
-      host.querySelectorAll('script,iframe,object,embed,meta').forEach(function (n) { n.remove() })
+    /** 标注在 iframe 里用的最小样式（父文档的 .dtp-mk 样式不会穿透到 iframe）。 */
+    const FRAME_MARK_CSS = `
+.dtp-mk{position:relative;display:inline;border:1.5px dashed var(--mk-color,#dc2626);background:color-mix(in srgb,var(--mk-color,#dc2626) 10%,transparent);border-radius:3px;padding:0 2px;cursor:pointer;color:inherit;outline-offset:2px}
+.dtp-mk:hover{background:color-mix(in srgb,var(--mk-color,#dc2626) 18%,transparent)}
+.dtp-mk.is-active{background:color-mix(in srgb,var(--mk-color,#dc2626) 24%,transparent);box-shadow:0 0 0 2px var(--mk-color,#dc2626)}
+.dtp-mk:focus-visible{outline:2px solid var(--mk-color,#dc2626)}
+.dtp-mk-delete{--mk-color:#dc2626}.dtp-mk-shorten{--mk-color:#c26a08}.dtp-mk-move{--mk-color:#2563eb}.dtp-mk-fix{--mk-color:#7c3aed}
+.dtp-mk-no{display:inline-block;min-width:13px;text-align:center;border-radius:8px;background:var(--mk-color,#dc2626);color:#fff;font-size:9px;font-weight:700;line-height:13px;padding:0 3px;margin-left:2px;vertical-align:1px}
+.dtp-mk-preserved{--mk-color:#64748b;border-style:solid;background:#eef2f6}
+.dtp-mk-kept{display:inline-block;margin-left:3px;padding:0 3px;border-radius:3px;background:#e2e8f0;color:#475569;font-size:9px;font-weight:700;line-height:13px}
+`
+
+    function injectFrameMarkStyles(doc) {
+      if (!doc || doc.getElementById('dtp-frame-marks')) return
+      const style = doc.createElement('style')
+      style.id = 'dtp-frame-marks'
+      style.textContent = FRAME_MARK_CSS
+      ;(doc.head || doc.documentElement).appendChild(style)
+    }
+
+    /** 在 root 内把 marks 的原文包成高亮标注；doc 用于 iframe 内容文档。返回实际标注到的 no 列表。 */
+    function annotateRoot(root, marks, keptMap, doc) {
+      const d = doc || document
+      const win = d.defaultView || window
+      const NF = (win && win.NodeFilter) || NodeFilter
+      const applied = []
+      if (!root || !marks || !marks.length) return applied
       const sorted = marks.slice().sort(function (a, b) { return a.no - b.no })
       for (let i = 0; i < sorted.length; i++) {
         const m = sorted[i]
         const text = String(m.original == null ? '' : m.original)
         if (!text) continue
-        const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT, {
+        const walker = d.createTreeWalker(root, NF.SHOW_TEXT, {
           acceptNode: function (node) {
             const p = node.parentElement
-            if (p && p.closest('.dtp-mk')) return NodeFilter.FILTER_REJECT
-            if (p && p.closest('style,script,title')) return NodeFilter.FILTER_REJECT
-            return node.nodeValue && node.nodeValue.indexOf(text) >= 0 ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP
+            if (p && p.closest('.dtp-mk')) return NF.FILTER_REJECT
+            if (p && p.closest('style,script,title,noscript')) return NF.FILTER_REJECT
+            return node.nodeValue && node.nodeValue.indexOf(text) >= 0 ? NF.FILTER_ACCEPT : NF.FILTER_SKIP
           },
         })
         const node = walker.nextNode()
@@ -116,12 +133,12 @@ window.__ModuleLoader__.load({
         const at = node.nodeValue.indexOf(text)
         let range
         try {
-          range = document.createRange()
+          range = d.createRange()
           range.setStart(node, at)
           range.setEnd(node, at + text.length)
         } catch (e) { continue }
         const kept = !!(keptMap && keptMap[String(m.no)])
-        const span = document.createElement('span')
+        const span = d.createElement('span')
         const label = kept ? '已保留' : (TYPE_LABEL[m.type] || m.type)
         span.className = 'dtp-mk dtp-mk-' + m.type + (kept ? ' dtp-mk-preserved' : '')
         span.setAttribute('role', 'button')
@@ -131,53 +148,115 @@ window.__ModuleLoader__.load({
         span.setAttribute('aria-label', '第 ' + m.no + ' 处，' + label + '：' + text)
         span.setAttribute('title', m.no + ' · ' + label + ' · ' + text.length + ' 字' + (kept ? ' · 已保留' : ''))
         try { range.surroundContents(span) } catch (e) { continue }
-        const num = document.createElement('span')
+        const num = d.createElement('span')
         num.className = 'dtp-mk-no'
         num.textContent = String(m.no)
         span.appendChild(num)
         if (kept) {
-          const tag = document.createElement('span')
+          const tag = d.createElement('span')
           tag.className = 'dtp-mk-kept'
           tag.textContent = '已保留'
           span.appendChild(tag)
         }
+        applied.push(m.no)
       }
-      if (!forFrame) scopeOriginalStyles(host)
+      return applied
+    }
+
+    /**
+     * 把「优化前」HTML 里的原文原位包成高亮标注。
+     * 只改 DOM 结构（包 span），不改原文文本；找不到原文的标注跳过。
+     */
+    function annotateHtml(html, marks, keptMap) {
+      if (!html) return ''
+      if (!marks || !marks.length) return html
+      const host = document.createElement('div')
+      host.innerHTML = html
+      host.querySelectorAll('script,iframe,object,embed,meta').forEach(function (n) { n.remove() })
+      annotateRoot(host, marks, keptMap, document)
+      scopeOriginalStyles(host)
       return host.innerHTML
     }
 
-    /** 整页 HTML（含 <html>/<head>/<style>/<script>）：用 DOMParser 保留文档结构；iframe 渲染用。 */
-    function annotateFullHtml(html, marks, keptMap) {
-      const doc = new DOMParser().parseFromString(html || '', 'text/html')
-      doc.body.innerHTML = annotateHtml(doc.body.innerHTML, marks, keptMap, true)
-      return '<!DOCTYPE html>\n' + doc.documentElement.outerHTML
+    /** 同步 iframe 内已有标注的「已保留」状态（不重建 iframe，避免闪烁/丢滚动）。 */
+    function syncFrameMarks(doc, marks, keptMap) {
+      if (!doc) return
+      const byNo = {}
+      ;(marks || []).forEach(function (m) { byNo[String(m.no)] = m })
+      const els = doc.querySelectorAll('.dtp-mk')
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i]
+        const no = el.getAttribute('data-mk-no')
+        const m = byNo[no]
+        if (!m) continue
+        const kept = !!(keptMap && keptMap[no])
+        const text = String(m.original == null ? '' : m.original)
+        const label = kept ? '已保留' : (TYPE_LABEL[m.type] || m.type)
+        el.classList.toggle('dtp-mk-preserved', kept)
+        el.setAttribute('aria-label', '第 ' + m.no + ' 处，' + label + '：' + text)
+        el.setAttribute('title', m.no + ' · ' + label + ' · ' + text.length + ' 字' + (kept ? ' · 已保留' : ''))
+        let tag = el.querySelector('.dtp-mk-kept')
+        if (kept && !tag) {
+          tag = doc.createElement('span')
+          tag.className = 'dtp-mk-kept'
+          tag.textContent = '已保留'
+          el.appendChild(tag)
+        } else if (!kept && tag) tag.remove()
+      }
     }
 
-    /** 整页 HTML 用 iframe srcdoc 渲染（脚本能执行，样式/交互真实）。 */
+    /** 整页 HTML 用 iframe srcdoc 渲染（脚本先执行出真实 DOM，再在 iframe 内做原位标注）。 */
     function DocFrame(props) {
       const ref = useRef(null)
+      const latest = useRef(props)
+      latest.current = props
       useEffect(function () {
         const f = ref.current
         if (!f) return
+        let handledDoc = null
         const onLoad = function () {
-          try {
-            const d = f.contentDocument
-            d.addEventListener('click', function (e) {
+          let d
+          try { d = f.contentDocument } catch (e) { return }
+          if (!d || !d.documentElement) return
+          if (handledDoc === d) return
+          if (d.URL === 'about:blank') return
+          handledDoc = d
+          d.addEventListener('click', function (e) {
+            const el = e.target && e.target.closest ? e.target.closest('[data-mk-no]') : null
+            if (el && latest.current.onMarkClick) latest.current.onMarkClick(Number(el.getAttribute('data-mk-no')))
+          })
+          d.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter' || e.key === ' ') {
               const el = e.target && e.target.closest ? e.target.closest('[data-mk-no]') : null
-              if (el && props.onMarkClick) props.onMarkClick(Number(el.getAttribute('data-mk-no')))
-            })
-            d.addEventListener('keydown', function (e) {
-              if (e.key === 'Enter' || e.key === ' ') {
-                const el = e.target && e.target.closest ? e.target.closest('[data-mk-no]') : null
-                if (el) { e.preventDefault(); if (props.onMarkClick) props.onMarkClick(Number(el.getAttribute('data-mk-no'))) }
-              }
-            })
-          } catch (err) {}
+              if (el) { e.preventDefault(); if (latest.current.onMarkClick) latest.current.onMarkClick(Number(el.getAttribute('data-mk-no'))) }
+            }
+          })
+          const p = latest.current
+          if (p.marks && p.marks.length) {
+            injectFrameMarkStyles(d)
+            const nos = annotateRoot(d.body, p.marks, p.keptMap || {}, d)
+            if (p.onAnnotated) p.onAnnotated(nos)
+          } else if (p.onAnnotated) {
+            p.onAnnotated([])
+          }
         }
         f.addEventListener('load', onLoad)
-        if (f.contentDocument && f.contentDocument.readyState === 'complete' && f.contentDocument.body) onLoad()
+        try {
+          const d = f.contentDocument
+          if (d && d.readyState === 'complete' && d.body && d.URL !== 'about:blank') onLoad()
+        } catch (e) {}
         return function () { f.removeEventListener('load', onLoad) }
       }, [props.html])
+
+      useEffect(function () {
+        const f = ref.current
+        if (!f) return
+        try {
+          const d = f.contentDocument
+          if (d) syncFrameMarks(d, props.marks || [], props.keptMap || {})
+        } catch (e) {}
+      }, [props.marks, props.keptMap, props.html])
+
       return h('iframe', { ref: ref, className: 'dtp-frame', title: '页面预览', srcDoc: props.html })
     }
 
@@ -346,6 +425,7 @@ window.__ModuleLoader__.load({
       const [hover, setHover] = useState(null)
       const [listCollapsed, setListCollapsed] = useState(false)
       const [keptMap, setKeptMap] = useState({})
+      const [frameMarks, setFrameMarks] = useState({ key: '', nos: [] })
       const [savedKeptSig, setSavedKeptSig] = useState('')
       const [toast, setToast] = useState('')
       const [saving, setSaving] = useState(false)
@@ -395,24 +475,26 @@ window.__ModuleLoader__.load({
       const changeCount = page ? page.marks.length - keptCount : 0
       const dirty = keptSignature(keptMap) !== savedKeptSig
 
+      const pageKey = pageIdx + ':' + (page ? page.name : '')
+      const isFullDoc = !!(page && /<html[\s>]/i.test(page.before || ''))
+
       const annotatedHtml = useMemo(function () {
-        if (!page) return ''
+        if (!page || isFullDoc) return ''
         return annotateHtml(page.before || '', page.marks || [], keptForPage)
-      }, [page, keptMap, pageIdx])
+      }, [page, isFullDoc, keptMap, pageIdx])
 
       const afterHtml = useMemo(function () {
         if (!page) return ''
         return fillAfterHtml(page, keptForPage)
       }, [page, keptMap, pageIdx])
 
-      const isFullDoc = !!(page && /<html[\s>]/i.test(page.before || ''))
-      const annotatedFullHtml = useMemo(function () {
-        if (!page || !isFullDoc) return ''
-        return annotateFullHtml(page.before || '', page.marks || [], keptForPage)
-      }, [page, keptMap, pageIdx])
-
-      const visibleNos = new Set((String(isFullDoc ? annotatedFullHtml : annotatedHtml).match(/data-mk-no="\d+"/g) || []).map(function (s) { return s.replace(/[^0-9]/g, '') }))
-      const codeMarks = page ? page.marks.filter(function (m) { return !visibleNos.has(String(m.no)) }) : []
+      const visibleNos = useMemo(function () {
+        if (isFullDoc) {
+          return new Set(frameMarks.key === pageKey ? frameMarks.nos.map(Number) : [])
+        }
+        return new Set((String(annotatedHtml).match(/data-mk-no="\d+"/g) || []).map(function (s) { return Number(s.replace(/[^0-9]/g, '')) }))
+      }, [isFullDoc, annotatedHtml, frameMarks, pageKey])
+      const codeMarks = page ? page.marks.filter(function (m) { return !visibleNos.has(Number(m.no)) }) : []
 
       const counts = useMemo(function () {
         const c = { all: page ? page.marks.length : 0 }
@@ -429,12 +511,25 @@ window.__ModuleLoader__.load({
       useEffect(function () {
         const host = beforeRef.current
         if (!host) return
+        if (isFullDoc) {
+          try {
+            const f = host.querySelector('iframe.dtp-frame')
+            const d = f && f.contentDocument
+            if (!d) return
+            const els = d.querySelectorAll('.dtp-mk')
+            for (let i = 0; i < els.length; i++) {
+              const on = activeNo != null && Number(els[i].getAttribute('data-mk-no')) === activeNo
+              els[i].classList.toggle('is-active', on)
+            }
+          } catch (e) {}
+          return
+        }
         const els = host.querySelectorAll('.dtp-mk')
         for (let i = 0; i < els.length; i++) {
           const on = activeNo != null && Number(els[i].getAttribute('data-mk-no')) === activeNo
           els[i].classList.toggle('is-active', on)
         }
-      }, [activeNo, pageIdx, annotatedHtml, view])
+      }, [activeNo, pageIdx, annotatedHtml, view, isFullDoc, frameMarks])
 
       const selectPage = useCallback(function (i) {
         setPageIdx(i); setFilter('all'); setActiveNo(null); setDetailNo(null); setHover(null)
@@ -445,7 +540,15 @@ window.__ModuleLoader__.load({
       const activateMark = useCallback(function (no) {
         setActiveNo(no); setDetailNo(no)
         requestAnimationFrame(function () {
-          const el = beforeRef.current && beforeRef.current.querySelector('[data-mk-no="' + no + '"]')
+          const host = beforeRef.current
+          let el = host && host.querySelector('[data-mk-no="' + no + '"]')
+          if (!el && host) {
+            try {
+              const f = host.querySelector('iframe.dtp-frame')
+              const d = f && f.contentDocument
+              el = d && d.querySelector('[data-mk-no="' + no + '"]')
+            } catch (e) {}
+          }
           if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'center' }) } catch (e) {} }
         })
       }, [])
@@ -648,7 +751,13 @@ window.__ModuleLoader__.load({
                   onClick: onBeforeClick, onKeyDown: onBeforeKeyDown,
                   onMouseOver: onBeforeMouseOver, onMouseOut: onBeforeMouseOut,
                 }, isFullDoc
-                  ? h(DocFrame, { html: annotatedFullHtml, onMarkClick: function (no) { activateMark(no) } })
+                  ? h(DocFrame, {
+                    html: page.before || '',
+                    marks: page.marks || [],
+                    keptMap: keptForPage,
+                    onMarkClick: function (no) { activateMark(no) },
+                    onAnnotated: function (nos) { setFrameMarks({ key: pageKey, nos: nos }) },
+                  })
                   : h('div', { className: 'dtp-pane-html', dangerouslySetInnerHTML: { __html: annotatedHtml } })))
                 : null,
               view === 'split' ? h('div', { className: 'dtp-compare-divider', role: 'separator', 'aria-orientation': 'vertical' }) : null,
